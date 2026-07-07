@@ -84,8 +84,14 @@ At startup, the framework scans the `Configuration/` directory (configurable via
 
 JSON schemas for configuration are in `schemas/` (e.g., `eventbus.schema.json`, `hangfire.schema.json`, `sqlsugar.schema.json`).
 
-### ASP.NET Core entry point
+### Entry points
 
+**Console app:**
+```csharp
+var sp = AppHostBuilder.CreateHostBuilder(args).Build().Services;
+```
+
+**ASP.NET Core:**
 ```csharp
 var builder = WebApplication.CreateBuilder(args).Inject();
 // ... add services, controllers, etc.
@@ -94,6 +100,17 @@ app.Run();
 ```
 
 `Inject()` calls `InternalApp.ConfigureHostApplication`, sets up Serilog, discovers components, and runs DI auto-registration. `UseZStackInject()` invokes all `IApplicationComponent` implementations and `AppStartup` configure methods.
+
+### AppStartup convention
+
+```csharp
+[AppStartup(Order = 1)]
+public class Startup : AppStartup
+{
+    public void ConfigureServices(IServiceCollection services) { /* DI setup */ }
+    public void Configure(IApplicationBuilder app, IHostEnvironment env) { /* middleware */ }
+}
+```
 
 ### Key utilities in ZStack.Core
 
