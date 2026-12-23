@@ -59,7 +59,7 @@ jobs:
           done < <(find templates -type f -name '*.csproj' -print0)
 
       - name: 编译 framework
-        run: dotnet build ./framework/ZStack.Framework.slnx --configuration Release --no-restore
+        run: dotnet build ./framework/ZStack.Framework.slnx --configuration Release --no-restore -p:DebugType=portable
 
       - name: 测试 framework
         run: dotnet test ./framework/ZStack.Framework.slnx --configuration Release --no-restore --no-build --verbosity normal
@@ -81,6 +81,7 @@ jobs:
               --no-restore \
               --no-build \
               --output artifacts \
+              -p:DebugType=portable \
               -p:Version="$VERSION" \
               -p:PackageVersion="$VERSION" \
               -p:SymbolPackageFormat=snupkg
