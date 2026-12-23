@@ -6,15 +6,15 @@ on:
       - 'v*'
       - '[0-9]*'
 
-permissions:
-  contents: write
-
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   publish:
+    permissions:
+      contents: write
+      id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -121,13 +121,19 @@ jobs:
             fi
           done
 
+      - name: 通过 OIDC 登录 NuGet
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: wwb123123
+
       - name: 发布到 NuGet
         shell: bash
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: |
           if [[ -z "${NUGET_API_KEY:-}" ]]; then
-            echo '未配置 secrets.NUGET_API_KEY。' >&2
+            echo 'NuGet 可信发布未返回临时 API 密钥。' >&2
             exit 1
           fi
           dotnet nuget push artifacts/*.nupkg \

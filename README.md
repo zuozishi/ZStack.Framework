@@ -97,4 +97,5 @@ public class Startup : AppStartup
 - 模板 CI 会额外还原、编译并验证 `templates/*/src` 中的脚手架项目。
 - 每周一凌晨依赖任务会检查 `framework/ZStack.Framework.slnx` 中的 NuGet 包，并自动创建或更新依赖升级 PR。
 - 发布时创建并推送版本 tag，例如 `git tag v10.9.1`、`git push origin v10.9.1`。`vMAJOR.MINOR.PATCH`（也支持不带 `v`）会触发 GitHub Release，使用 tag 版本打包所有 framework 和模板包，并发布到 NuGet。
-- 仓库需要配置 Actions Secret：`NUGET_API_KEY`。
+- 发布使用 [NuGet 可信发布](https://learn.microsoft.com/zh-cn/nuget/nuget-org/trusted-publishing)。`release.yml` 通过 GitHub Actions OIDC 获取临时 API 密钥，无需配置长期 `NUGET_API_KEY`。
+- NuGet 账号 `wwb123123` 的可信发布策略绑定仓库 `zuozishi/ZStack.Framework` 和工作流 `release.yml`。更换发布账号时，同步更新工作流中 `NuGet/login` 的 `user` 和对应账号的可信发布策略。
