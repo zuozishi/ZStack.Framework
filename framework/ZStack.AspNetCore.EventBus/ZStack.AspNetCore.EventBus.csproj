@@ -5,9 +5,9 @@
 	</PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="EasyNetQ" Version="8.1.5" />
+    <PackageReference Include="EasyNetQ" Version="8.1.11" />
     <PackageReference Include="EasyNetQ.DI.Microsoft" Version="7.8.0" />
-    <PackageReference Include="EasyNetQ.Management.Client" Version="3.0.1" />
+    <PackageReference Include="EasyNetQ.Management.Client" Version="3.0.2" />
   </ItemGroup>
 
 	<ItemGroup>
@@ -15,7 +15,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-	  <PackageReference Update="Microsoft.SourceLink.GitHub" Version="10.0.400" />
+	  <PackageReference Update="Microsoft.SourceLink.GitHub" Version="11.0.101" />
 	</ItemGroup>
 
 </Project>

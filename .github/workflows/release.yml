@@ -29,7 +29,9 @@ jobs:
       - name: 设置 dotnet
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
 
       - name: 读取并校验版本
         id: version

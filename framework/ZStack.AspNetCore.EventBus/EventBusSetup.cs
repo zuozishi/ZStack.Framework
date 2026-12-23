@@ -1,5 +1,4 @@
 ﻿using EasyNetQ;
-using EasyNetQ.AutoSubscribe;
 using EasyNetQ.Management.Client;
 using EasyNetQ.SystemMessages;
 using ZStack.AspNetCore;
