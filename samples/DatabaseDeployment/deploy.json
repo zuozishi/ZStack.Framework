@@ -1,0 +1,21 @@
+{
+  "$schema": "../../schemas/database-deployment.schema.json",
+  "DbConnection": {
+    "ConnectionConfigs": [
+      { "ConfigId": "Main", "DbType": "Sqlite", "ConnectionString": "Data Source=system.db;Mode=ReadWrite" },
+      { "ConfigId": "Sales", "DbType": "Sqlite", "ConnectionString": "Data Source=sales.db;Mode=ReadWrite" }
+    ]
+  },
+  "DatabaseDeployment": {
+    "Main": [
+      { "Version": 1, "Script": "main/001_schema.sql" },
+      { "Version": 2, "Script": "main/002_seed.sql" },
+      { "Version": 3, "Script": "main/003_order_status.sql" },
+      { "Version": 4, "Script": "main/004_update_seed.sql" }
+    ],
+    "Sales": [
+      { "Version": 1, "Script": "sales/001_orders.sql", "Shards": ["202601", "202602"] },
+      { "Version": 2, "Script": "sales/002_index.sql", "Shards": ["202601", "202602"] }
+    ]
+  }
+}

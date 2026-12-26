@@ -1,6 +1,6 @@
 # ZStack.Framework
 
-面向 .NET 10 和 .NET 11 的独立扩展和项目模板。应用负责构建宿主、启用所需功能和安排中间件顺序。
+面向 .NET 10 和 .NET 11 的独立扩展、项目模板和数据库部署工具。应用负责构建宿主、启用所需功能和安排中间件顺序。
 
 | 运行库 | 入口 | 功能 |
 |---|---|---|
@@ -36,7 +36,7 @@ dotnet test ZStack.Framework.slnx -c Release --no-build
 
 使用 PowerShell 7 运行与 CI 相同的检查。脚本先构建并打包，核对各目标的 DLL、PDB 和包说明。随后在独立缓存中还原本次生成的包，比较文件哈希，验证三个示例分别引用单个包、Web 测试组合引用两个包，并发布和运行 SQLite 示例。最后针对这些包逐项目、逐目标运行测试，任一组未执行用例即报错。
 
-模板测试会在临时目录安装本次打出的模板，在两个目标框架上生成控制台、最小 Web 和带目录配置的 Web 项目。测试覆盖还原、运行、发布和从其他工作目录启动。测试报告位于 `artifacts/results`。验证通过后，三个运行库、符号包和两个模板包写入 `artifacts/packages`。脚本不会发布包。
+模板测试会在临时目录安装本次打出的模板，在两个目标框架上生成控制台、最小 Web 和带目录配置的 Web 项目。测试覆盖还原、运行、发布和从其他工作目录启动。测试报告位于 `artifacts/results`。部署验证在隔离目录安装本次打包的工具，试跑主库升级、种子更新、重复执行和租户分表。验证通过后，三个运行库、符号包、两个模板包和部署工具包写入 `artifacts/packages`。脚本不会发布包。
 
 ```powershell
 pwsh -NoProfile -File ./eng/verify.ps1
@@ -78,6 +78,19 @@ dotnet run --project samples/SqlSugarDemo -f net11.0
 ```
 
 [配置 Schema](schemas/sqlsugar.schema.json) 描述运行时字段。[迁移说明](docs/migration/SqlSugar.md) 覆盖数据库驱动、租户路由、事务、缓存与回退。两个项目模板默认均不引入 SqlSugar。
+
+## 数据库部署工具
+
+[`zstack-db`](tools/ZStack.Database.Deploy/README.md) 由部署流程单独运行。当前支持 SQLite 文件库，读取 [`DbConnection`](schemas/sqlsugar.schema.json) 及 [`DatabaseDeployment`](schemas/database-deployment.schema.json)，每次按 `ConfigId` 选择一个库。应用启动不会执行迁移。
+
+在仓库根目录预览[示例清单](samples/DatabaseDeployment/deploy.json)。这两条命令只在内存中试跑，不会创建示例库。
+
+```powershell
+dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config samples/DatabaseDeployment/deploy.json
+dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config samples/DatabaseDeployment/deploy.json --source Sales
+```
+
+`status` 核对版本和脚本校验值。`apply` 提交待执行脚本，首次创建文件需要 `--create`。主库示例包含结构、种子和增量更新。`Sales` 示例按月份建表和索引。完整命令与故障处理见[工具说明](tools/ZStack.Database.Deploy/README.md)。
 
 ## 设计和迁移
 

@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ZStack 数据库部署清单",
+  "type": "object",
+  "required": ["DatabaseDeployment"],
+  "properties": {
+    "DatabaseDeployment": {
+      "type": "object",
+      "description": "键是大小写敏感的 ConfigId。连接可以通过 --config 单独提供。",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^\\S(?:.*\\S)?$" },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["Version", "Script"],
+          "properties": {
+            "Version": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+            "Script": {
+              "type": "string",
+              "description": "相对清单目录的 UTF-8 SQL 脚本路径。使用 / 分隔目录。",
+              "pattern": "^(?!\\.{1,2}/)(?!.*(?:/\\.{1,2}/|//))[^/\\\\:\\s][^\\\\:\\r\\n]*\\.[sS][qQ][lL]$"
+            },
+            "Shards": {
+              "type": "array",
+              "description": "在同一事务内依次替换 SQL 中的 {{shard}}。后缀不得仅大小写不同。",
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[A-Za-z0-9_]{1,64}$" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

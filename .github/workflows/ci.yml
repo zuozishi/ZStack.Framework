@@ -19,10 +19,10 @@ jobs:
           dotnet-version: |
             10.0.x
             11.0.x
-      - name: 构建、打包并验证运行库和生成的项目
+      - name: 构建、打包并验证运行库、部署工具和生成的项目
         shell: pwsh
         run: ./eng/verify.ps1
-      - name: 保存已验证的运行库和模板包
+      - name: 保存已验证的运行库、部署工具和模板包
         if: success() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:

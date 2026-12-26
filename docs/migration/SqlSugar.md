@@ -85,7 +85,20 @@ await sales.ExecuteInTransactionAsync(async (client, token) =>
 - 默认诊断只记录逻辑库名、操作类型、结果与耗时。日志类别 `ZStack.SqlSugar.Command`，追踪源 `SqlSugar`。若回调替换 AOP 或另行记录驱动异常，需重新验证脱敏。
 - [回归测试](../../tests/ZStack.SqlSugar.Tests) 覆盖首次解析、失败重试、事务、多宿主与多库隔离、缓存、实体映射、分页与诊断。应用仍需对实际驱动验证事务隔离级别、字段精度和排序规则。
 
-## 4. 切换与回退
+## 4. 部署 SQLite 结构和种子
+
+[`zstack-db`](../../tools/ZStack.Database.Deploy/README.md) 是独立的 .NET 工具。准备部署专用的可写连接配置，沿用应用的 `ConfigId`。脚本与 `DatabaseDeployment` 清单可以一起纳入版本控制，连接文件可单独通过 `--config` 提供。工具以连接文件目录解析相对库路径，以清单目录解析脚本。跨目录运行时建议使用绝对库路径。
+
+在仓库根目录用[示例](../../samples/DatabaseDeployment/deploy.json)试跑。实际接管旧库时，先在副本核对既有对象和种子，编写对应的起始迁移。工具不推断旧版初始化开关已执行的内容。
+
+```powershell
+dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config samples/DatabaseDeployment/deploy.json
+dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config samples/DatabaseDeployment/deploy.json --source Sales
+```
+
+确认目标及备份后，使用 `apply` 部署单个库。首次创建文件另加 `--create`。使用 `status` 核对版本，按需重启应用或清除已变更数据的查询缓存。已提交脚本保持不变，新增分表、结构和种子修订都应追加新版本。工具对已提交变更不提供自动降级。
+
+## 5. 切换与回退
 
 1. 保留旧程序及其配置。记录每个库的逻辑名称、表归属、驱动、主键来源、写入方和部署脚本版本。先核对建表、种子及 ID 相关开关。
 2. 在脱敏副本上进行只读对照，核对记录数、分页顺序、字段映射、空值和租户隔离。使用计划中的数据库驱动单独验证回滚与异常处理。

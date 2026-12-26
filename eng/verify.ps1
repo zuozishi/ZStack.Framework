@@ -38,14 +38,17 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
                 throw "$name ($target) 未通过包引用 $library $version"
             }
         }
+        $tool = $name -eq 'ZStack.Database.Deploy'
         $sql = 'ZStack.SqlSugar' -in $expected -or $name -eq 'ZStack.SqlSugar'
         $sqlPackages = '^(SqlSugarCoreNoDrive|SystemCommon|Azure\.Core|Azure\.Identity|Newtonsoft\.Json|SQLite|SQLitePCLRaw\.[^/]+)/'
         $extra = $dependencies.Keys | Where-Object {
             $_ -notmatch '^(Microsoft|System|xunit)\.' -and ($_ -split '/')[0] -notin $expected -and
-                !($sql -and $_ -match $sqlPackages)
+                !($sql -and $_ -match $sqlPackages) -and
+                !($tool -and $_ -match '^(SQLite|SQLitePCLRaw\.[^/]+)/') -and
+                !($name -eq 'ZStack.Database.Deploy.Tests' -and $_ -like 'ZStack.Database.Deploy/*')
         }
         $sqlite = @($dependencies.Keys | Where-Object { $_ -like 'Microsoft.Data.Sqlite/*' }).Count -gt 0
-        if ($sqlite -ne ('ZStack.SqlSugar' -in $expected)) {
+        if ($sqlite -ne ($tool -or 'ZStack.SqlSugar' -in $expected)) {
             throw "$name ($target) 的 SQLite 驱动依赖与预期不符。"
         }
         if ($extra) { throw "$name ($target) 引入了额外依赖 $extra" }
@@ -54,6 +57,70 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
             throw "$name ($target) 不应依赖 Web 运行时"
         }
     }
+}
+
+function Invoke-ZStackDatabase($executable, $config, $operation) {
+    $report = & $executable $operation --config $config --json @args
+    if ($LASTEXITCODE -ne 0) { throw "zstack-db $operation 失败，退出码 $LASTEXITCODE" }
+    return ($report | ConvertFrom-Json)
+}
+
+function Test-ZStackDeployment($packages, $build, $version, $targets) {
+    $tool = 'ZStack.Database.Deploy'
+    $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $packages "$tool.$version.nupkg"))
+    try {
+        if (!$archive.GetEntry('README.md')) { throw "$tool 缺少 README.md" }
+        foreach ($target in $targets) {
+            foreach ($file in 'DotnetToolSettings.xml', "$tool.dll", 'Microsoft.Data.Sqlite.dll') {
+                $entry = "tools/$target/any/$file"
+                if (!$archive.GetEntry($entry)) { throw "$tool 缺少 $entry" }
+            }
+        }
+    }
+    finally {
+        $archive.Dispose()
+    }
+
+    $install = Join-Path $build 'tools'
+    Invoke-ZStackDotnet tool install $tool --version $version --source $packages --tool-path $install
+    $executable = Join-Path $install 'zstack-db'
+    $sample = 'samples/DatabaseDeployment'
+    $demo = Join-Path $build 'deployment'
+    [void][IO.Directory]::CreateDirectory($demo)
+    Copy-Item -LiteralPath "$sample/deploy.json" -Destination $demo
+    foreach ($sub in 'main', 'sales') {
+        $folder = [IO.Directory]::CreateDirectory((Join-Path $demo $sub))
+        Get-ChildItem -LiteralPath "$sample/$sub" -Filter '*.sql' -File | Copy-Item -Destination $folder.FullName
+    }
+
+    $config = Join-Path $demo 'deploy.json'
+    $connections = (Get-Content -LiteralPath $config -Raw | ConvertFrom-Json).DbConnection.ConnectionConfigs
+    if ($connections.Count -ne 2 -or $connections[0].ConfigId -cne 'Main' -or
+        $connections[0].ConnectionString -cne 'Data Source=system.db;Mode=ReadWrite' -or
+        $connections[1].ConfigId -cne 'Sales' -or
+        $connections[1].ConnectionString -cne 'Data Source=sales.db;Mode=ReadWrite') {
+        throw '部署验证只允许在本次构建目录中使用 system.db 和 sales.db。'
+    }
+    $plan = Invoke-ZStackDatabase $executable $config plan
+    if (!$plan.requiresCreation -or $plan.targetVersion -ne 4 -or (Test-Path -LiteralPath "$demo/system.db")) {
+        throw '主库预览未按预期从空库试跑。'
+    }
+    $first = Invoke-ZStackDatabase $executable $config apply --create --to 2
+    $upgrade = Invoke-ZStackDatabase $executable $config apply
+    $again = Invoke-ZStackDatabase $executable $config apply
+    if (!$first.created -or $first.currentVersion -ne 2 -or $upgrade.previousVersion -ne 2 -or
+        $upgrade.currentVersion -ne 4 -or $upgrade.steps[3].changedRows -ne 2 -or
+        ($again.steps.state -join ',') -ne 'applied,applied,applied,applied' -or
+        (Test-Path -LiteralPath "$demo/sales.db")) {
+        throw '主库建库、增量迁移、种子更新或重复执行验证失败。'
+    }
+    $sales = Invoke-ZStackDatabase $executable $config apply --source Sales --create
+    $status = Invoke-ZStackDatabase $executable $config status --source Sales
+    if (!$sales.created -or $status.currentVersion -ne 2 -or $status.source -ne 'Sales' -or
+        $status.steps[1].shards.Count -ne 2 -or !(Test-Path -LiteralPath "$demo/sales.db")) {
+        throw '租户库分表验证失败。'
+    }
+    Write-Host '已验证 zstack-db 本地安装、预览、主库升级、重复执行、租户分表及历史状态。'
 }
 
 Push-Location (Split-Path -Parent $PSScriptRoot)
@@ -77,6 +144,13 @@ try {
         throw 'SqlSugar 示例配置与 Schema 不一致。'
     }
 
+    $deployConfig = Get-Content -Raw 'samples/DatabaseDeployment/deploy.json'
+    foreach ($schema in 'sqlsugar', 'database-deployment') {
+        if (!(Test-Json -Json $deployConfig -SchemaFile "schemas/$schema.schema.json")) {
+            throw "部署示例配置与 $schema Schema 不一致。"
+        }
+    }
+
     Invoke-ZStackDotnet restore $solution
     Invoke-ZStackDotnet build $solution -c Release --no-restore
     foreach ($library in $libraries) {
@@ -87,6 +161,10 @@ try {
         $project = "templates/$template/ZStack.Framework.Templates.$template.csproj"
         Invoke-ZStackDotnet pack $project -c Release --no-build --no-restore -o $packages
     }
+
+    Invoke-ZStackDotnet pack 'tools/ZStack.Database.Deploy/ZStack.Database.Deploy.csproj' -c Release `
+        --no-build --no-restore -o $packages
+    Test-ZStackDeployment $packages $build $version $targets
 
     # 复用首次还原的外部依赖。本次的 ZStack 包必须进入独立缓存，并与刚生成的文件一致。
     $cache = Join-Path $build 'cache'
@@ -111,6 +189,8 @@ try {
     Test-ZStackConsumer $build 'ZStack.SqlSugar' $version $targets @()
     Test-ZStackConsumer $build 'SqlSugarDemo' $version $targets @('ZStack.SqlSugar')
     Test-ZStackConsumer $build 'ZStack.SqlSugar.Tests' $version $targets @('ZStack.SqlSugar')
+    Test-ZStackConsumer $build 'ZStack.Database.Deploy' $version $targets @()
+    Test-ZStackConsumer $build 'ZStack.Database.Deploy.Tests' $version $targets @('ZStack.SqlSugar')
     Test-ZStackConsumer $build 'ZStack.TemplateTests' $version $targets @()
     Invoke-ZStackDotnet build $solution @consumer -c Release --no-restore
 
@@ -147,7 +227,7 @@ try {
     $verified = Join-Path $PWD 'artifacts/packages'
     [void][IO.Directory]::CreateDirectory($verified)
     Get-ChildItem $packages -File -Filter '*nupkg' | Copy-Item -Destination $verified
-    Write-Host "已验证 $($tests.Count) 个测试项目、$($libraries.Count) 个库和 $($templates.Count) 个模板，包目录为 $verified"
+    Write-Host "已验证 $($tests.Count) 个测试项目、$($libraries.Count) 个库、$($templates.Count) 个模板和 1 个部署工具，包目录为 $verified"
 }
 finally {
     Pop-Location

@@ -4,7 +4,11 @@
     <Project Path="src/ZStack.AspNetCore/ZStack.AspNetCore.csproj" />
     <Project Path="src/ZStack.Configuration/ZStack.Configuration.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/ZStack.Database.Deploy/ZStack.Database.Deploy.csproj" />
+  </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ZStack.Database.Deploy.Tests/ZStack.Database.Deploy.Tests.csproj" />
     <Project Path="tests/ZStack.SqlSugar.Tests/ZStack.SqlSugar.Tests.csproj" />
     <Project Path="tests/ZStack.AspNetCore.Tests/ZStack.AspNetCore.Tests.csproj" />
     <Project Path="tests/ZStack.Configuration.Tests/ZStack.Configuration.Tests.csproj" />
