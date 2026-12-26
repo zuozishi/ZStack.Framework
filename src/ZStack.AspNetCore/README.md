@@ -27,3 +27,7 @@ await app.RunAsync();
 
 - `ZStack.AspNetCore.Exceptions` 的 `AddZStackExceptions()` 将明确公开的 4xx 业务提示写入 `BusinessProblemDetails.Detail`，业务码位于 `code`。只有经筛选的消息才能写入此字段。错误输出由当前请求作用域的 `IProblemDetailsService` 处理。
 - `ZStack.AspNetCore.UnifyResult` 的 `AddZStackUnifyResult()` 为已标记的端点提供统一 JSON 模型。未标记的端点继续使用上述默认行为。
+
+## 请求辅助方法
+
+在路由匹配后使用 `context.GetMetadata<T>()` 读取当前端点优先级最高的一项元数据，缺失时返回 null。先启用 `app.UseWebSockets()`，再用 `context.IsWebSocketRequest()` 检查实际握手。旧版把路径 /ws 当成握手的行为已移除。路径限制、认证和授权仍需由应用配置。

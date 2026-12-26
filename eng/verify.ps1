@@ -202,6 +202,22 @@ function Test-ZStackDeployment($packages, $build, $version, $targets) {
         $connections[1].ConnectionString -cne 'Data Source=sales.db;Mode=ReadWrite') {
         throw '部署验证只允许在本次构建目录中使用 system.db 和 sales.db。'
     }
+    if ($IsWindows) {
+        # 覆盖原生 DLL 长度 255 的失败窗口及超过 MAX_PATH 的情形。
+        $native = Get-ChildItem $install -Force -Recurse -File -Filter e_sqlite3.dll |
+            Where-Object FullName -Match 'win-(x64|arm64|x86)[\\/]native' | Select-Object -First 1
+        if (!$native) { throw '部署工具缺少 Windows SQLite 原生库。' }
+        foreach ($length in 255, 275) {
+            $suffix = $length - $native.FullName.Length
+            if ($suffix -le 0) { continue }
+            $deep = $install + ('x' * $suffix)
+            Invoke-ZStackDotnet tool install $tool --version $version --source $packages --tool-path $deep
+            $preview = Invoke-ZStackDatabase (Join-Path $deep 'zstack-db') $config plan
+            if (!$preview.requiresCreation -or $preview.targetVersion -ne 4 -or (Test-Path "$demo/system.db")) {
+                throw "Windows 深路径部署预览失败 ($length)。"
+            }
+        }
+    }
     $plan = Invoke-ZStackDatabase $executable $config plan
     if (!$plan.requiresCreation -or $plan.targetVersion -ne 4 -or (Test-Path -LiteralPath "$demo/system.db")) {
         throw '主库预览未按预期从空库试跑。'
@@ -269,10 +285,17 @@ function Test-ZStackDeployment($packages, $build, $version, $targets) {
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     $solution = 'ZStack.Framework.slnx'
+    $saved = @{}
+    foreach ($entry in Get-ChildItem Env:) {
+        if ($entry.Name -match '^(DOTNET_|ASPNETCORE_)?(OTEL_|(?:Cache|QingTuiClient|QingTuiCache|EventBus|ConnectionStrings|DbConnection|Serilog|OpenTelemetry|Hangfire|Ids|Orders|Import|Reports|Logging|Kestrel|OpenApi)(?:__|:)|\w*CONNSTR_|URLS$|ENVIRONMENT$|HOSTINGSTARTUPASSEMBLIES$)') {
+            $saved[$entry.Name] = $entry.Value
+            [Environment]::SetEnvironmentVariable($entry.Name, $null)
+        }
+    }
     $projects = ([xml](Get-Content -Raw $solution)).SelectNodes('/Solution/Folder/Project').Path
     $tests = @($projects | Where-Object { $_ -like 'tests/*.csproj' })
     if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
-    $libraries = @('ZStack.Caching', 'ZStack.Caching.Redis', 'ZStack.Logging.Serilog',
+    $libraries = @('ZStack.DependencyInjection', 'ZStack.Caching', 'ZStack.Caching.Redis', 'ZStack.Logging.Serilog',
         'ZStack.Extensions', 'ZStack.AspNetCore.OpenApi', 'ZStack.AspNetCore.Scalar',
         'ZStack.Serialization.Json', 'ZStack.AspNetCore.Json', 'ZStack.SqlSugar.Caching',
         'ZStack.Exceptions', 'ZStack.AspNetCore.Exceptions', 'ZStack.AspNetCore.UnifyResult',
@@ -286,9 +309,24 @@ try {
     $props = [xml](Get-Content -Raw 'Directory.Build.props')
     $targets = $props.Project.PropertyGroup.TargetFrameworks.Split(';')
     $version = $props.Project.PropertyGroup.Version
+    if ($version -cnotmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(alpha|beta|rc|preview)\.[1-9]\d*)?$') {
+        throw "无效版本 $version"
+    }
+    if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
+        throw "发布标签必须和仓库版本一致，期望 v$version。"
+    }
+    $declared = @($projects | Where-Object { $_ -like 'src/*.csproj' } |
+        ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) })
+    if (Compare-Object $libraries $declared) { throw '解决方案与打包库清单不一致。' }
     $run = [guid]::NewGuid().ToString('N')
     $results = Join-Path $PWD "artifacts/results/$run"
     $build = Join-Path $PWD "artifacts/consumers/$run"
+    $temp = Join-Path $build 'tmp'
+    [void][IO.Directory]::CreateDirectory($temp)
+    foreach ($key in 'TMP', 'TEMP', 'TMPDIR') {
+        $saved[$key] = [Environment]::GetEnvironmentVariable($key)
+        [Environment]::SetEnvironmentVariable($key, $temp)
+    }
     $packages = Join-Path $build 'packages'
 
     $rabbit = ![string]::IsNullOrWhiteSpace($env:ZSTACK_TEST_RABBITMQ_PORT)
@@ -356,7 +394,7 @@ try {
     Invoke-ZStackDotnet restore $solution
     Invoke-ZStackDotnet build $solution -c Release --no-restore
     foreach ($library in $libraries) {
-        Invoke-ZStackDotnet pack "src/$library/$library.csproj" -c Release --no-build --no-restore -o $packages
+        Invoke-ZStackDotnet pack "src/$library/$library.csproj" '-p:EnablePackageValidation=true' '-p:ApiCompatEnableRuleCannotChangeParameterName=true' -c Release --no-build --no-restore -o $packages
         Test-ZStackPackageContents $packages $library $version $targets
     }
     foreach ($template in $templates) {
@@ -464,6 +502,8 @@ try {
     Test-ZStackConsumer $build 'ZStack.Messaging.EasyNetQ.Tests' $version $targets @('ZStack.Messaging.EasyNetQ')
     Test-ZStackConsumer $build 'SqlSugarDemo' $version $targets @('ZStack.SqlSugar')
     Test-ZStackConsumer $build 'ZStack.SqlSugar.Tests' $version $targets @('ZStack.SqlSugar')
+    Test-ZStackConsumer $build 'ZStack.DependencyInjection' $version $targets @()
+    Test-ZStackConsumer $build 'ZStack.DependencyInjection.Tests' $version $targets @('ZStack.DependencyInjection')
     Test-ZStackConsumer $build 'ZStack.Ids' $version $targets @()
     Test-ZStackConsumer $build 'ZStack.Ids.Redis' $version $targets @('ZStack.Ids')
     Test-ZStackConsumer $build 'ZStack.Ids.Tests' $version $targets @('ZStack.Ids', 'ZStack.Ids.Redis')
@@ -608,7 +648,8 @@ try {
                 $cases = $report.TestRun.Results.UnitTestResult.testName
                 if (@($cases -match 'PublishedSqlSugarTemplateReadsFromInMemorySqlite').Count -lt 2 -or
                     @($cases -match 'SqlSugarServerTemplatesRequireTheSelectedDriverAndAConnection').Count -lt 5 -or
-                    @($cases -match 'CombinedAdapters').Count -lt 2) {
+                    @($cases -match 'CombinedAdapters').Count -lt 2 -or
+                    @($cases -match 'CombinedFeatures').Count -lt 2) {
                     throw "$name ($target) 缺少 SqlSugar 驱动或双模板组合用例。"
                 }
                 foreach ($entry in 'EventBusConsole', 'EventBusWebApi') {
@@ -671,9 +712,14 @@ try {
     }
     $verified = Join-Path $PWD 'artifacts/packages'
     [void][IO.Directory]::CreateDirectory($verified)
-    Get-ChildItem $packages -File -Filter '*nupkg' | Copy-Item -Destination $verified
+    $publish = Join-Path $build 'verified'
+    [void][IO.Directory]::CreateDirectory($publish)
+    Get-ChildItem $packages -File -Filter '*nupkg' | Copy-Item -Destination $publish
+    Get-ChildItem $publish -File | Copy-Item -Destination $verified
+    if ($env:GITHUB_OUTPUT) { Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "packages=$publish" }
     Write-Host "已验证 $($tests.Count) 个测试项目、$($libraries.Count) 个库、$($templates.Count) 个模板和 1 个部署工具，包目录为 $verified"
 }
 finally {
+    foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }
     Pop-Location
 }

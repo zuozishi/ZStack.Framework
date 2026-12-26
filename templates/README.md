@@ -8,6 +8,25 @@
 
 目标框架可选 `-f net10.0` 或 `-f net11.0`，默认 `net10.0`。使用 .NET 11 SDK 构建仓库。仅生成 .NET 10 应用时也可使用 .NET 10 SDK。
 
+## 两个模板共用的配置与数据选项
+
+| 选项 | 启用行为 |
+|---|---|
+| `--yaml` | 读取 `Configuration/defaults` 和当前环境目录下的 YAML/YML、INI、JSON。Web 同时打开目录配置 |
+| `--options` | 用 ZStack.Options 和数据注解校验 Import 或 Orders，拒绝未知键。Web 自动打开目录配置 |
+| `--json` | 控制台输出 Unix 毫秒示例。Web 为 MVC 与 Minimal API 注册同一规则，开发环境 GET /api/examples/time |
+| `--query-cache` | 开启 SqlSugar 及 60 秒 WithCache 只读查询。默认 SQLite 与内存缓存，可组合 `--sqlsugar-provider` 和 `--cache redis` |
+| `--snowflake` | 启动前必须分配独占的 `Ids__WorkerId`（0–1023）。组合 SqlSugar 时注册长整型主键委托。开发环境 POST /api/examples/id 返回十进制文本 |
+
+```powershell
+dotnet new zstack-console -n ImportJob --yaml --options --json --query-cache --snowflake
+dotnet new zstack-webapi -n OrderApi --yaml --options --json --query-cache --snowflake
+dotnet run --project ImportJob -- --Ids:WorkerId=7
+dotnet run --project OrderApi/src -- --Ids:WorkerId=8 --environment=Development
+```
+
+也可以在各项目的 `Configuration/defaults/node.yaml` 写入 `Ids: { WorkerId: 7 }`，每个并行进程单独分配。不要在同一层重复 JSON 中已有的键。Redis 请按 CACHE.md 使用独立前缀，数据源、租户、环境或查询契约变化时更新缓存命名空间。示例查询只读，业务写入按 [SqlSugar 查询缓存](../docs/migration/SqlSugar.Caching.md) 处理失效。
+
 ## 选配 SqlSugar 和 EventBus
 
 `zstack-console` 和 `zstack-webapi` 都可以单独选择数据库或消息功能，也可以组合使用。默认不引入相应的依赖、示例和文档。
@@ -149,7 +168,7 @@ dotnet new zstack-webapi -n Orders.Api --no-update-check
 dotnet new zstack-webapi -n Configured.Api -f net11.0 --directory-config --no-update-check
 ```
 
-本地版本 `0.0.0-local` 尚未发布。`--no-update-check` 可避免 CLI 提示切回公共源的旧版模板。模板只生成文件，下一步显式还原依赖。
+本地版本 `11.0.0-preview.1` 尚未发布。`--no-update-check` 可避免 CLI 提示切回公共源的旧版模板。模板只生成文件，下一步显式还原依赖。
 
 ## 3. 还原、测试和运行
 

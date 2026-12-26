@@ -1,6 +1,6 @@
 # 迁移到 ZStack.SqlSugar
 
-适用于从旧版 `ZStack.SqlSugar` 或 `ZStack.AspNetCore.SqlSugar` 迁移到 `rewrite` 开发线的应用。当前版本为 `0.0.0-local`。运行库、示例和测试均支持 .NET 10 与 .NET 11。
+适用于从旧版 `ZStack.SqlSugar` 或 `ZStack.AspNetCore.SqlSugar` 迁移到 `rewrite` 开发线的应用。当前版本为 `11.0.0-preview.1`。运行库、示例和测试均支持 .NET 10 与 .NET 11。
 
 ## 先运行隔离示例
 

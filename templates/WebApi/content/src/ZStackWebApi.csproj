@@ -18,10 +18,26 @@
     <!--#if (EnableScalar) -->
     <PackageReference Include="ZStack.AspNetCore.Scalar" Version="[__ZSTACK__]" />
     <!--#endif -->
-    <!--#if (DirectoryConfiguration) -->
+    <!--#if ((DirectoryConfiguration || EnableYaml || EnableOptions)) -->
     <PackageReference Include="ZStack.Configuration" Version="[__ZSTACK__]" />
     <Content Update="Configuration/**/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Configuration/**/*.ini" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!--#endif -->
+    <!--#if (EnableYaml) -->
+    <PackageReference Include="ZStack.Configuration.Yaml" Version="[__ZSTACK__]" />
+    <None Update="Configuration/**/*.yaml;Configuration/**/*.yml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!--#endif -->
+    <!--#if (EnableOptions) -->
+    <PackageReference Include="ZStack.Options" Version="[__ZSTACK__]" />
+    <!--#endif -->
+    <!--#if (EnableJson) -->
+    <PackageReference Include="ZStack.AspNetCore.Json" Version="[__ZSTACK__]" />
+    <!--#endif -->
+    <!--#if (EnableQueryCache) -->
+    <PackageReference Include="ZStack.SqlSugar.Caching" Version="[__ZSTACK__]" />
+    <!--#endif -->
+    <!--#if (EnableSnowflake) -->
+    <PackageReference Include="ZStack.Ids" Version="[__ZSTACK__]" />
     <!--#endif -->
     <!--#if (EnableSqlSugar) -->
     <PackageReference Include="ZStack.SqlSugar" Version="[__ZSTACK__]" />

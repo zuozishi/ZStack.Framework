@@ -37,7 +37,7 @@ dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- status --config 
 从本地包运行时，先执行 `pwsh -NoProfile -File ./eng/verify.ps1`，再把工具安装到独立目录。下面演示原有 SQL 清单，无需实体程序集。
 
 ```powershell
-dotnet tool install ZStack.Database.Deploy --tool-path ./artifacts/db-tools --version 0.0.0-local --source ./artifacts/packages
+dotnet tool install ZStack.Database.Deploy --tool-path ./artifacts/db-tools --version 11.0.0-preview.1 --source ./artifacts/packages
 $db = './artifacts/db-tools/zstack-db'
 $config = 'samples/DatabaseDeployment/deploy.json'
 & $db plan --config $config --to 2
@@ -165,3 +165,7 @@ dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- apply --config $
 | 4 | 获取部署锁失败 |
 | 5 | SQL、驱动、文件或其他执行错误 |
 | 130 | 已取消 |
+
+## Windows 深目录
+
+工具按进程架构定位自身 runtimes 目录中的 e_sqlite3.dll。原生库路径达到 248 字符后使用 Windows 扩展长度路径加载。验收脚本在 255 和 275 字符的安装场景执行只读 plan，检查目标版本及未创建数据库。此处理仅针对工具随附的 SQLite 原生库，不改变数据库文件、清单或第三方驱动的路径规则。

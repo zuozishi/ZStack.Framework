@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/ZStack.DependencyInjection/ZStack.DependencyInjection.csproj" />
     <Project Path="src/ZStack.Logging.Serilog/ZStack.Logging.Serilog.csproj" />
     <Project Path="src/ZStack.Caching/ZStack.Caching.csproj" />
     <Project Path="src/ZStack.Caching.Redis/ZStack.Caching.Redis.csproj" />
@@ -39,6 +40,7 @@
     <Project Path="tools/ZStack.Database.Deploy/ZStack.Database.Deploy.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ZStack.DependencyInjection.Tests/ZStack.DependencyInjection.Tests.csproj" />
     <Project Path="tests/ZStack.Logging.Serilog.Tests/ZStack.Logging.Serilog.Tests.csproj" />
     <Project Path="tests/ZStack.Caching.Tests/ZStack.Caching.Tests.csproj" />
     <Project Path="tests/ZStack.QingTui.Tests/ZStack.QingTui.Tests.csproj" />

@@ -1,3 +1,19 @@
+#if (EnableYaml)
+using ZStack.Configuration.Yaml;
+#endif
+#if (EnableOptions)
+using ZStack.Options;
+#endif
+#if (EnableJson)
+using ZStack.Serialization.Json;
+using System.Text.Json;
+#endif
+#if (EnableSnowflake)
+using ZStack.Ids;
+#if (EnableSqlSugar)
+using ZStack.SqlSugar;
+#endif
+#endif
 #if (Hangfire)
 using Hangfire;
 #endif
@@ -48,7 +64,11 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
     ContentRootPath = AppContext.BaseDirectory
 });
 
+#if (EnableYaml)
+builder.AddZStackDirectoryDefaultsWithYaml();
+#else
 builder.AddZStackDirectoryDefaults();
+#endif
 #if (HangfireSerilog)
 builder.Services.AddZStackSerilog(builder.Configuration, (sp, sinks) => sinks.ZStackHangfire(sp));
 #elif (UseSerilog)
@@ -67,10 +87,14 @@ builder.Services.AddZStackOpenTelemetry(builder.Configuration)
     .WithTracing(t => t.AddSource(sourceName))
     .WithMetrics(m => m.AddMeter(sourceName));
 #endif
+#if (EnableOptions)
+builder.Services.AddZStackOptions<ImportOptions>("Import");
+#else
 builder.Services.AddOptions<ImportOptions>()
     .BindConfiguration("Import")
     .Validate(o => o.BatchSize is > 0 and <= 1000, "Import:BatchSize 必须介于 1 和 1000 之间。")
     .ValidateOnStart();
+#endif
 
 #if (EnableQingTui)
 var qingTui = builder.Configuration.GetSection("QingTuiClient");
@@ -86,6 +110,21 @@ if (qingTui.Exists())
 #endif
 #if (Hangfire)
 builder.Services.AddBackgroundJobs(builder.Configuration);
+#endif
+#if (EnableSnowflake)
+if (!int.TryParse(builder.Configuration["Ids:WorkerId"], out var workerId) || workerId is < 0 or > 1023)
+{
+    Console.Error.WriteLine("请设置唯一的 Ids__WorkerId（0 到 1023）。");
+    return 1;
+}
+builder.Services.AddZStackIds(workerId);
+#if (EnableSqlSugar)
+builder.Services.AddScoped<SqlSugarLongIdGenerator>(sp =>
+{
+    var generator = sp.GetRequiredService<IIdGenerator>();
+    return _ => generator.NextId();
+});
+#endif
 #endif
 #if (EnableSqlSugar)
 try
@@ -112,6 +151,13 @@ using var host = builder.Build();
 try
 {
     await host.StartAsync();
+#if (EnableJson)
+    var json = new JsonSerializerOptions().UseZStackJson(o => o.UnixTimeUnit = UnixTimeUnit.Milliseconds);
+    Console.WriteLine(JsonSerializer.Serialize(new { now = DateTimeOffset.UtcNow }, json));
+#endif
+#if (EnableSnowflake)
+    Console.WriteLine($"Snowflake | id={host.Services.GetRequiredService<IIdGenerator>().NextId()}");
+#endif
 }
 catch (OptionsValidationException)
 {
@@ -212,5 +258,8 @@ finally
 
 internal sealed class ImportOptions
 {
+#if (EnableOptions)
+    [System.ComponentModel.DataAnnotations.Range(1, 1000)]
+#endif
     public int BatchSize { get; set; }
 }

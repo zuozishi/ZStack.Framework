@@ -1,3 +1,19 @@
+#if (EnableYaml)
+using ZStack.Configuration.Yaml;
+#endif
+#if (EnableOptions)
+using ZStack.Options;
+#endif
+#if (EnableJson)
+using ZStack.Serialization.Json;
+using ZStack.AspNetCore.Json;
+#endif
+#if (EnableSnowflake)
+using ZStack.Ids;
+#if (EnableSqlSugar)
+using ZStack.SqlSugar;
+#endif
+#endif
 #if (HangfireDashboard)
 using Microsoft.AspNetCore.Authentication.Cookies;
 using ZStack.Hangfire.AspNetCore;
@@ -37,7 +53,7 @@ using OpenTelemetry.Trace;
 using ZStack.OpenTelemetry;
 using ZStack.OpenTelemetry.AspNetCore;
 #endif
-#if (DirectoryConfiguration)
+#if ((DirectoryConfiguration || EnableYaml || EnableOptions))
 using ZStack.Configuration;
 #endif
 #if (EnableQingTui)
@@ -78,6 +94,21 @@ builder.Services.AddZStackOpenTelemetry(builder.Configuration)
 #endif
 #if (Hangfire)
 builder.Services.AddBackgroundJobs(builder.Configuration);
+#endif
+#if (EnableSnowflake)
+if (!int.TryParse(builder.Configuration["Ids:WorkerId"], out var workerId) || workerId is < 0 or > 1023)
+{
+    Console.Error.WriteLine("请设置唯一的 Ids__WorkerId（0 到 1023）。");
+    return 1;
+}
+builder.Services.AddZStackIds(workerId);
+#if (EnableSqlSugar)
+builder.Services.AddScoped<SqlSugarLongIdGenerator>(sp =>
+{
+    var generator = sp.GetRequiredService<IIdGenerator>();
+    return _ => generator.NextId();
+});
+#endif
 #endif
 #if (EnableSqlSugar)
 try
@@ -129,13 +160,21 @@ public static class OrdersApplication
             ContentRootPath = AppContext.BaseDirectory
         });
 
-#if (DirectoryConfiguration)
+#if ((DirectoryConfiguration || EnableYaml || EnableOptions))
+#if (EnableYaml)
+        builder.AddZStackDirectoryDefaultsWithYaml();
+#else
         builder.AddZStackDirectoryDefaults();
+#endif
+#if (EnableOptions)
+        builder.Services.AddZStackOptions<OrderOptions>("Orders");
+#else
         builder.Services.AddOptions<OrderOptions>()
             .BindConfiguration("Orders")
             .Validate(options => !string.IsNullOrWhiteSpace(options.DefaultStatus),
                 "Orders:DefaultStatus 不能为空。")
             .ValidateOnStart();
+#endif
 #endif
 #if (EnableQingTui)
         var qingTui = builder.Configuration.GetSection("QingTuiClient");
@@ -181,6 +220,9 @@ public static class OrdersApplication
 #if (EnableUnifyResult)
         builder.Services.AddZStackUnifyResult();
 #endif
+#if (EnableJson)
+        builder.Services.AddZStackJson(json => json.UnixTimeUnit = UnixTimeUnit.Milliseconds);
+#endif
         return builder;
     }
 
@@ -195,6 +237,17 @@ public static class OrdersApplication
         app.MapZStackHangfireDashboard("Jobs.Read");
 #endif
         app.MapControllers();
+#if (EnableJson || EnableSnowflake)
+        if (app.Environment.IsDevelopment())
+        {
+#if (EnableJson)
+            app.MapGet("/api/examples/time", () => new { now = DateTimeOffset.UtcNow });
+#endif
+#if (EnableSnowflake)
+            app.MapPost("/api/examples/id", (IIdGenerator generator) => generator.NextId().ToString());
+#endif
+        }
+#endif
         app.MapGet("/api/health", () => TypedResults.Ok(new { status = "ok" }));
 #if (EnableSqlSugar || EnableEventBus)
         if (app.Environment.IsDevelopment())
@@ -228,10 +281,13 @@ public static class OrdersApplication
         return app;
     }
 }
-#if (DirectoryConfiguration)
+#if ((DirectoryConfiguration || EnableYaml || EnableOptions))
 
 public sealed class OrderOptions
 {
+#if (EnableOptions)
+    [System.ComponentModel.DataAnnotations.Required]
+#endif
     public string DefaultStatus { get; set; } = string.Empty;
 }
 #endif

@@ -48,6 +48,41 @@
       "defaultValue": "false",
       "defaultIfOptionWithoutValue": "true"
     },
+    "EnableYaml": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "加载 YAML 目录默认值",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
+    "EnableOptions": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "启用强类型配置节校验",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
+    "EnableJson": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "使用 Unix 毫秒时间",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
+    "EnableQueryCache": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "启用 SqlSugar 查询缓存，默认内存",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
+    "EnableSnowflake": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "启用雪花 ID，需设置 Ids__WorkerId",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
     "UseSqlSugar": {
       "type": "parameter",
       "datatype": "bool",
@@ -74,7 +109,7 @@
     },
     "EnableSqlSugar": {
       "type": "computed",
-      "value": "(UseSqlSugar || SqlSugarServer || SqlSugarProvider == \"sqlite\")"
+      "value": "(EnableQueryCache || UseSqlSugar || SqlSugarServer || SqlSugarProvider == \"sqlite\")"
     },
     "EnableEventBus": {
       "type": "parameter",
@@ -105,7 +140,7 @@
     },
     "CacheMemory": {
       "type": "computed",
-      "value": "(CacheBackend == \"memory\")"
+      "value": "(CacheBackend == \"memory\" || (EnableQueryCache && CacheBackend == \"none\"))"
     },
     "CacheRedis": {
       "type": "computed",
@@ -262,7 +297,7 @@
           ]
         },
         {
-          "condition": "(!DirectoryConfiguration)",
+          "condition": "(!(DirectoryConfiguration || EnableYaml || EnableOptions))",
           "exclude": [
             "src/Configuration/**"
           ]

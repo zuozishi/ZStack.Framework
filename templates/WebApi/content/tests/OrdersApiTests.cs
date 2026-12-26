@@ -14,7 +14,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 #endif
 using Microsoft.Extensions.DependencyInjection;
-#if (DirectoryConfiguration)
+#if ((DirectoryConfiguration || EnableYaml || EnableOptions))
 using Microsoft.Extensions.Options;
 #endif
 using Xunit;
@@ -56,6 +56,9 @@ public sealed class OrdersApiTests : IAsyncLifetime
         database["ConnectionStrings:Orders"] = "Data Source=127.0.0.1";
 #else
         database["ConnectionStrings:Orders"] = "Server=127.0.0.1";
+#endif
+#if (EnableQueryCache)
+        ZStack.Caching.CacheExtensions.AddZStackMemoryCache(builder.Services);
 #endif
         builder.Services.AddOrderDatabase(database);
 #endif
@@ -277,7 +280,7 @@ public sealed class OrdersApiTests : IAsyncLifetime
         }
     }
 
-#if (DirectoryConfiguration)
+#if ((DirectoryConfiguration || EnableYaml || EnableOptions))
     [Fact]
     public async Task EmptyOrderStatusPreventsStartup()
     {

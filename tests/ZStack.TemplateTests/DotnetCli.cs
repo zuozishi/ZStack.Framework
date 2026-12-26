@@ -128,7 +128,7 @@ internal sealed class DotnetCli(string root)
         start.Environment["DOTNET_ENVIRONMENT"] = "Production";
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
         // 隔离开发机的配置和实库凭据。只有指定的应用进程才接收本次测试的回环配置。
-        string[] isolated = ["OTEL_", "OpenTelemetry__", "OpenApi__", "Serilog__", "Cache__", "Hangfire__",
+        string[] isolated = ["Ids__", "QingTuiCache__", "OTEL_", "OpenTelemetry__", "OpenApi__", "Serilog__", "Cache__", "Hangfire__",
             "QingTuiClient__", "Import__", "Orders__", "ConnectionStrings__", "DbConnection__", "EventBus__",
             "EventBusDemo__", "ZSTACK_TEST_RABBITMQ_", "SQLCONNSTR_", "SQLAZURECONNSTR_", "CUSTOMCONNSTR_",
             "MYSQLCONNSTR_", "POSTGRESQLCONNSTR_", "ORACLECONNSTR_"];

@@ -2,6 +2,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SqlSugar;
 using ZStack.SqlSugar;
+#if (EnableQueryCache)
+using ZStack.SqlSugar.Caching;
+#endif
 
 public static class OrderDatabaseExtensions
 {
@@ -50,6 +53,9 @@ public static class OrderDatabaseExtensions
         {
             options.ConnectionConfigs = [new DbConnectionConfig { DbType = provider, ConnectionString = connection }];
         });
+#if (EnableQueryCache)
+        services.AddZStackSqlSugarQueryCache("orders-v1");
+#endif
         services.AddScoped<OrderDatabase>();
     }
 }
@@ -66,12 +72,24 @@ public sealed class OrderDatabase(ISqlSugarService databases)
         try
         {
             var client = databases.Get();
+#if (!EnableQueryCache)
 #if (SqlSugarProvider == "oracle")
             const string sql = "SELECT 1 FROM DUAL";
 #else
             const string sql = "SELECT 1";
 #endif
+#endif
+#if (EnableQueryCache)
+#if (SqlSugarProvider == "oracle")
+            const string probe = "SELECT 1 AS ProbeValue FROM DUAL";
+#else
+            const string probe = "SELECT 1 AS ProbeValue";
+#endif
+            var rows = await client.SqlQueryable<OrderProbe>(probe).WithCache(60).ToListAsync(cancellationToken);
+            var value = rows.Single().ProbeValue;
+#else
             var value = await client.Ado.GetIntAsync(sql, null, cancellationToken);
+#endif
             return new OrderDatabaseResult(client.CurrentConnectionConfig.DbType.ToString(), value);
         }
         catch (Exception)
@@ -82,3 +100,10 @@ public sealed class OrderDatabase(ISqlSugarService databases)
         }
     }
 }
+
+#if (EnableQueryCache)
+public sealed class OrderProbe
+{
+    public int ProbeValue { get; set; }
+}
+#endif

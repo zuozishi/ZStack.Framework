@@ -17,6 +17,9 @@ public sealed class TemplatePackages : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
+        // 阻止生成项目继承临时目录上层的版本和构建约定。
+        foreach (var file in new[] { "Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props" })
+            _workspace.Write(file, "<Project />");
         Dotnet = new DotnetCli(Workspace);
         if (Environment.GetEnvironmentVariable("ZSTACK_TEMPLATE_FEED") is { } feed)
         {
@@ -78,8 +81,8 @@ public sealed class TemplatePackages : IAsyncLifetime
         var openApi = scalar || switches.Contains("--openapi");
         Assert.Equal(openApi, File.Exists(Path.Combine(output, "OPENAPI.md")));
         var qingTui = switches.Contains("--qingtui");
-        var cache = HasOption("--cache");
-        var sqlSugar = HasOption("--sqlsugar") || HasOption("--sqlsugar-provider");
+        var cache = HasOption("--cache") || HasOption("--query-cache");
+        var sqlSugar = HasOption("--query-cache") || HasOption("--sqlsugar") || HasOption("--sqlsugar-provider");
         var eventBus = HasOption("--eventbus");
         Assert.Equal(sqlSugar, File.Exists(Path.Combine(output, "SQLSUGAR.md")));
         Assert.Equal(eventBus, File.Exists(Path.Combine(output, "EVENTBUS.md")));

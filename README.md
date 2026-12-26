@@ -4,6 +4,7 @@
 
 | 运行库 | 入口 | 功能 |
 |---|---|---|
+| [ZStack.DependencyInjection](src/ZStack.DependencyInjection/README.md) | `services.AddZStackServices(typeof(OrderService).Assembly)` | 可选的显式程序集发现、注解注册和作用域执行 |
 | [ZStack.Configuration](src/ZStack.Configuration/README.md) | `builder.AddZStackDirectoryDefaults()` | 按环境合并 JSON 和 INI，补齐宿主缺少的配置键 |
 | [ZStack.Configuration.Yaml](src/ZStack.Configuration.Yaml/README.md) | `builder.AddZStackDirectoryDefaultsWithYaml()` | 允许 YAML、YML 与 JSON、INI 共用目录和冲突检查 |
 | [ZStack.Options](src/ZStack.Options/README.md) | `services.AddZStackOptions<TOptions>()` | 严格绑定配置节，支持命名选项、数据注解与启动校验 |
@@ -39,7 +40,7 @@
 | [ZStack.Ids](src/ZStack.Ids/README.md) | `services.AddZStackIds(workerId: 17)` | 独立雪花 ID 生成器，节点编号由部署方独占分配 |
 | [ZStack.Ids.Redis](src/ZStack.Ids.Redis/README.md) | `services.AddZStackRedisIds(o => o.KeyPrefix = "orders:dev")` | 由宿主提供 Redis 连接，按租约分配并续期 WorkerId |
 
-发号的 Redis 适配包依赖 `ZStack.Ids`，三种持久化任务存储、进度条与 Dashboard 各自依赖 `ZStack.Hangfire`，Serilog 适配包依赖 `ZStack.Hangfire.Console`。仅引用包不会注册服务、映射端点或加载配置。`0.0.0-local` 仅供本地验证。
+发号的 Redis 适配包依赖 `ZStack.Ids`，三种持久化任务存储、进度条与 Dashboard 各自依赖 `ZStack.Hangfire`，Serilog 适配包依赖 `ZStack.Hangfire.Console`。仅引用包不会注册服务、映射端点或加载配置。`11.0.0-preview.1` 仅供本地验证。
 
 ## 项目模板
 

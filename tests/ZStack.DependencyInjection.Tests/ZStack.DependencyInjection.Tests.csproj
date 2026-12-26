@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <ProjectReference Include="../../src/ZStack.DependencyInjection/ZStack.DependencyInjection.csproj" />
+  </ItemGroup>
+</Project>

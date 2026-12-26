@@ -13,6 +13,21 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="__HOST11__" />
     <!--#endif -->
     <None Update="Configuration/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!--#if (EnableYaml) -->
+    <PackageReference Include="ZStack.Configuration.Yaml" Version="[__ZSTACK__]" />
+    <!--#endif -->
+    <!--#if (EnableOptions) -->
+    <PackageReference Include="ZStack.Options" Version="[__ZSTACK__]" />
+    <!--#endif -->
+    <!--#if (EnableJson) -->
+    <PackageReference Include="ZStack.Serialization.Json" Version="[__ZSTACK__]" />
+    <!--#endif -->
+    <!--#if (EnableQueryCache) -->
+    <PackageReference Include="ZStack.SqlSugar.Caching" Version="[__ZSTACK__]" />
+    <!--#endif -->
+    <!--#if (EnableSnowflake) -->
+    <PackageReference Include="ZStack.Ids" Version="[__ZSTACK__]" />
+    <!--#endif -->
     <!--#if (EnableSqlSugar) -->
     <PackageReference Include="ZStack.SqlSugar" Version="[__ZSTACK__]" />
     <!--#if (!SqlSugarServer) -->

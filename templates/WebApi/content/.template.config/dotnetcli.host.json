@@ -8,6 +8,26 @@
       "longName": "directory-config",
       "shortName": "dc"
     },
+    "EnableYaml": {
+      "longName": "yaml",
+      "shortName": "yaml"
+    },
+    "EnableOptions": {
+      "longName": "options",
+      "shortName": "options"
+    },
+    "EnableJson": {
+      "longName": "json",
+      "shortName": "json"
+    },
+    "EnableQueryCache": {
+      "longName": "query-cache",
+      "shortName": "querycache"
+    },
+    "EnableSnowflake": {
+      "longName": "snowflake",
+      "shortName": "snowflake"
+    },
     "UseSqlSugar": {
       "longName": "sqlsugar",
       "shortName": "sql"
