@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -60,9 +61,10 @@ internal sealed class MemoryCredentialStore : IQingTuiCredentialStore
 }
 
 // 按应用和凭据类型合并并发请求。等待者取消不会中断其他请求共用的刷新。
-internal sealed class CredentialSlot(string key, IQingTuiCredentialStore store, TimeProvider clock,
+internal sealed class CredentialSlot(string scope, string kind, IQingTuiCredentialStore store, TimeProvider clock,
     Func<QingTuiCredential?, CancellationToken, Task<QingTuiCredential>> renew)
 {
+    private readonly string _key = scope + ":" + kind;
     private readonly Lock _gate = new();
     private Task<QingTuiCredential>? _pending;
     private string? _observed;
@@ -101,23 +103,45 @@ internal sealed class CredentialSlot(string key, IQingTuiCredentialStore store, 
 
     private async Task<QingTuiCredential> LoadAsync()
     {
+        // 多个等待者共用一次装载。仅实际装载者创建跨度，取消等待不会结束这个跨度。
+        using var activity = QingTuiTracing.Source.StartActivity("QingTui.Credential");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         try
         {
-            var result = await store.GetOrUpdateAsync(key, Reusable, renew, timeout.Token);
+            var load = activity?.IsAllDataRequested == true ? TraceRenewal(activity) : renew;
+            var result = await store.GetOrUpdateAsync(_key, Reusable, load, timeout.Token);
             lock (_gate)
             {
                 if (!Reusable(result))
                     throw new QingTuiException(QingTuiFailure.Credentials);
                 _observed = result.Version;
             }
+            if (activity?.IsAllDataRequested == true && activity.GetTagItem("zstack.qingtui.cache") is null)
+                activity.SetTag("zstack.qingtui.cache", "hit");
+            activity?.SetStatus(ActivityStatusCode.Ok);
             return result;
         }
-        catch (QingTuiException) { throw; }
+        catch (QingTuiException error)
+        {
+            QingTuiTracing.Fail(activity, error);
+            throw;
+        }
         catch (Exception)
         {
-            throw new QingTuiException(QingTuiFailure.Credentials);
+            var error = new QingTuiException(QingTuiFailure.Credentials);
+            QingTuiTracing.Fail(activity, error);
+            throw error;
         }
+    }
+
+    private Func<QingTuiCredential?, CancellationToken, Task<QingTuiCredential>> TraceRenewal(Activity activity)
+    {
+        activity.SetTag("zstack.qingtui.credential", kind);
+        return (previous, token) =>
+        {
+            activity.SetTag("zstack.qingtui.cache", previous is null ? "miss" : "refresh");
+            return renew(previous, token);
+        };
     }
 }
 
@@ -150,9 +174,9 @@ public sealed partial class QingTuiClient
             try
             {
                 var started = _clock.GetUtcNow();
-                var renewed = await RequestAsync(HttpMethod.Get, "/auth/autoRefreshToken", cancellationToken,
+                return await RequestAsync("token.refresh", HttpMethod.Get, "/auth/autoRefreshToken", cancellationToken,
+                    json => CreateCredential(json, "access_token", started, previous),
                     query: [new("refresh_token", refresh)], auth: QingTuiAuth.None);
-                return CreateCredential(renewed, "access_token", started, previous);
             }
             catch (QingTuiException ex) when (ex.ErrorCode is 40402 or 40030 or 42002)
             {
@@ -168,17 +192,17 @@ public sealed partial class QingTuiClient
         }
         _lastIssue = _clock.GetTimestamp();
         var issued = _clock.GetUtcNow();
-        var json = await RequestAsync(HttpMethod.Get, "/v1/token", cancellationToken,
+        return await RequestAsync("token.issue", HttpMethod.Get, "/v1/token", cancellationToken,
+            json => CreateCredential(json, "access_token", issued),
             query: [new("grant_type", "client_credential"), new("appid", AppId), new("secret", _secret)],
             auth: QingTuiAuth.None);
-        return CreateCredential(json, "access_token", issued);
     }
 
     private async Task<QingTuiCredential> RenewTicketAsync(QingTuiCredential? previous, CancellationToken cancellationToken)
     {
         var issued = _clock.GetUtcNow();
-        var json = await RequestAsync(HttpMethod.Get, "/js/ticket/get", cancellationToken, canRetry: true);
-        return CreateCredential(json, "ticket", issued);
+        return await RequestAsync("ticket.get", HttpMethod.Get, "/js/ticket/get", cancellationToken,
+            json => CreateCredential(json, "ticket", issued), canRetry: true);
     }
 
     private static QingTuiCredential CreateCredential(JsonElement json, string field,

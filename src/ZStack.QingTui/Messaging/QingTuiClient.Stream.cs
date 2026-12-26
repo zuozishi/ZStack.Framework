@@ -23,6 +23,23 @@ public sealed partial class QingTuiClient
         if (recipient.Route is not ("single" or "channel"))
             throw new ArgumentException("流式文本仅支持单人和群聊。", nameof(recipient));
 
+        using var activity = QingTuiTracing.Source.StartActivity("QingTui.Stream");
+        try
+        {
+            var result = await StreamCoreAsync(recipient, launchMessageId, launchAccountId, deltas, cancellationToken);
+            activity?.SetStatus(ActivityStatusCode.Ok);
+            return result;
+        }
+        catch (Exception error)
+        {
+            QingTuiTracing.Fail(activity, error);
+            throw;
+        }
+    }
+
+    private async Task<QingTuiStreamReceipt> StreamCoreAsync(QingTuiRecipient recipient, string launchMessageId,
+        long launchAccountId, IAsyncEnumerable<string> deltas, CancellationToken cancellationToken)
+    {
         // 第一段就绪后才占用平台的 30 秒启动时限。
         cancellationToken.ThrowIfCancellationRequested();
         using var window = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -31,26 +48,27 @@ public sealed partial class QingTuiClient
             throw new ArgumentException("请提供首段文本，每段 1 到 2000 个字符。", nameof(deltas));
 
         const string path = "/v1/message/text/stream/send/";
-        var placeholder = await RequestAsync(HttpMethod.Post, path + "placeholder", cancellationToken,
+        var receipt = await RequestAsync("stream.placeholder", HttpMethod.Post, path + "placeholder", cancellationToken,
+            static placeholder =>
+            {
+                var data = RequiredProperty(placeholder, "data");
+                return new QingTuiStreamReceipt(RequiredString(data, "msgId"), RequiredString(data, "appMsgId"));
+            },
             JsonBody(new
             {
                 chatType = recipient.Route == "channel" ? "2" : "5",
                 launchMsgId = launchMessageId,
                 launchAccountId,
                 toObjectId = recipient.Id
-            }), auth: QingTuiAuth.Bearer, requireCode: true, useAlternateHost: true);
+            }), auth: QingTuiAuth.Bearer, requireCode: true, useAlternateHost: true, recipient: recipient.Route);
 
-        var data = RequiredProperty(placeholder, "data");
-        var receipt = new QingTuiStreamReceipt(RequiredString(data, "msgId"), RequiredString(data, "appMsgId"));
         var content = new TextStreamContent(source, window, recipient, launchMessageId, launchAccountId, receipt);
         window.CancelAfter(TimeSpan.FromSeconds(30));
         try
         {
-            await RequestAsync(HttpMethod.Post, path + recipient.Route, window.Token, content,
-                auth: QingTuiAuth.Bearer, useAlternateHost: true);
-            if (!content.Completed)
-                throw new QingTuiException(QingTuiFailure.Transport);
-            return receipt;
+            return await RequestAsync("stream.send", HttpMethod.Post, path + recipient.Route, window.Token,
+                _ => content.Completed ? receipt : throw new QingTuiException(QingTuiFailure.Transport), content,
+                auth: QingTuiAuth.Bearer, useAlternateHost: true, recipient: recipient.Route);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

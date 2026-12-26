@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../../src/ZStack.OpenTelemetry.AspNetCore/ZStack.OpenTelemetry.AspNetCore.csproj" />
+    <ProjectReference Include="../../src/ZStack.QingTui.AspNetCore/ZStack.QingTui.AspNetCore.csproj" />
+    <Compile Include="../ZStack.QingTui.AspNetCore.Tests/WebhookFixture.cs" Link="WebhookFixture.cs" />
     <ProjectReference Include="../../src/ZStack.Caching/ZStack.Caching.csproj" />
     <ProjectReference Include="../../src/ZStack.SqlSugar/ZStack.SqlSugar.csproj" />
     <ProjectReference Include="../../src/ZStack.Messaging.EasyNetQ/ZStack.Messaging.EasyNetQ.csproj" />

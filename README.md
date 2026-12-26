@@ -113,7 +113,7 @@ dotnet run --project samples/OpenTelemetryDemo -c Release -f net10.0 -- --OTEL_E
 dotnet test tests/ZStack.OpenTelemetry.Tests -c Release
 ```
 
-[迁移指南](docs/migration/OpenTelemetry.md)说明服务标识、采样、接收基址与回退。[专项测试](tests/ZStack.OpenTelemetry.Tests)在本机动态端口检查 gRPC 和 HTTP/Protobuf 导出，验证请求到消息、任务和 SQL 的父子关系。默认在进程中模拟 AMQP 传输，按 [EventBus 联调](#eventbus-示例与联调)设置专用 RabbitMQ 变量后另跑真实代理用例。
+[迁移指南](docs/migration/OpenTelemetry.md)说明服务标识、采样、接收基址与回退。[专项测试](tests/ZStack.OpenTelemetry.Tests)在本机动态端口检查 gRPC 和 HTTP/Protobuf 导出，验证请求到消息、任务和 SQL 的父子关系，以及轻推回调到出站请求的完整链路。默认在进程中模拟 AMQP 传输，按 [EventBus 联调](#eventbus-示例与联调)设置专用 RabbitMQ 变量后另跑真实代理用例。
 
 ## Hangfire 示例与联调
 
@@ -168,6 +168,8 @@ pwsh -NoProfile -File ./eng/verify.ps1
 dotnet run --project samples/QingTuiDemo -c Release -f net10.0
 node --test samples/QingTuiWeb/qingtui-web.test.mjs samples/QingTuiAssistant/assistant.test.mjs
 ```
+
+启用 `AddZStackOpenTelemetry` 后，宿主会自动[追踪轻推调用](docs/migration/QingTui.md#追踪轻推调用)。本机运行 `dotnet test tests/ZStack.OpenTelemetry.Tests -c Release --filter "FullyQualifiedName~QingTui|FullyQualifiedName~Collector_receives"` 可验证凭据续期、回调、发送和 OTLP 导出脱敏。
 
 可选 Redis 联调只连接 `127.0.0.1` 的专用实例，使用数据库 12 与随机前缀。设置 `ZSTACK_TEST_QINGTUI_REDIS_PORT` 为该实例的端口后运行 `dotnet test tests/ZStack.QingTui.Redis.Tests -c Release` 或完整验证脚本。测试无需轻推账号。
 

@@ -13,6 +13,7 @@ using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using ZStack.OpenTelemetry.AspNetCore;
+using ZStack.QingTui;
 using ZStack.SqlSugar;
 
 namespace ZStack.OpenTelemetry.Tests;
@@ -75,6 +76,12 @@ public sealed class ExportTests
         using (source.StartActivity("checkout.complete"))
         {
             meter.CreateCounter<long>("checkout.orders").Add(42);
+            using var platform = new HttpClient(new QingTuiTests.Replies(
+                """{"access_token":"secret-wire-access","refresh_token":"secret-wire-refresh","expires_in":7200}""",
+                """{"errcode":46001,"errmsg":"secret-wire-platform"}"""));
+            var error = await Assert.ThrowsAsync<QingTuiException>(() => QingTuiTests.Client(platform)
+                .SendTextMessageAsync(QingTuiRecipient.Single("secret-wire-recipient"), "secret-wire-body", Token));
+            Assert.Equal(46001, error.ErrorCode);
             if (!grpc)
             {
                 using var http = new HttpClient();
@@ -91,6 +98,9 @@ public sealed class ExportTests
         var metrics = grpc ? "/opentelemetry.proto.collector.metrics.v1.MetricsService/Export" : "/collector/v1/metrics";
         var calls = received.ToArray();
         Assert.Contains(calls, c => c.Path == traces && c.Body.Contains("checkout.complete"));
+        Assert.Contains(calls, c => c.Path == traces && c.Body.Contains("ZStack.QingTui") && c.Body.Contains("message.send"));
+        Assert.Contains(calls, c => c.Path == traces && c.Body.Contains("QingTui.Credential"));
+        Assert.Contains(calls, c => c.Path == traces && c.Body.Contains("zstack.qingtui.error_code"));
         Assert.Contains(calls, c => c.Path == metrics && c.Body.Contains("checkout.orders"));
         Assert.Contains(calls, c => c.Path == metrics && c.Body.Contains("dotnet.gc."));
         if (!grpc)
@@ -106,7 +116,7 @@ public sealed class ExportTests
             Assert.Contains("checkout-export-test", call.Body);
             Assert.DoesNotContain("lower-priority", call.Body);
             Assert.DoesNotContain("LOG_NOT_FOR_EXPORT", call.Body);
-            Assert.DoesNotContain("secret-wire-", call.Body);
+            Assert.DoesNotContain("secret-", call.Body);
         });
         await host.StopAsync(Token);
     }

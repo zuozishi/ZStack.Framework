@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -91,6 +93,14 @@ public sealed class CredentialStoreTests
             ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2),
             RefreshTokenExpiresAt = DateTimeOffset.UtcNow.AddMinutes(3)
         };
+        var spans = new ConcurrentQueue<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name is "ZStack.QingTui" or "ZStack.QingTui.Redis",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = spans.Enqueue
+        };
+        ActivitySource.AddActivityListener(listener);
 
         if (scenario == "redis-shared")
         {
@@ -110,6 +120,15 @@ public sealed class CredentialStoreTests
             Assert.Equal("new", await b.GetAccessTokenAsync(ct));
             Assert.Equal("ticket", await a.GetJsApiTicketAsync(ct));
             Assert.Equal(1, handler.Tickets);
+            var stores = spans.Where(span => span.Source.Name == "ZStack.QingTui.Redis").ToArray();
+            Assert.Equal(3, stores.Count(span => Equals("stored", span.GetTagItem("zstack.qingtui.redis.result"))));
+            Assert.Contains(stores, span => Equals("hit", span.GetTagItem("zstack.qingtui.redis.result")));
+            Assert.All(stores, span =>
+            {
+                Assert.Equal(ActivityStatusCode.Ok, span.Status);
+                Assert.Contains(spans, parent => parent.OperationName == "QingTui.Credential" &&
+                    parent.SpanId == span.ParentSpanId && parent.TraceId == span.TraceId);
+            });
 
             ServiceProvider Host(IConnectionMultiplexer connection) => new ServiceCollection()
                 .AddSingleton(connection)
@@ -126,6 +145,9 @@ public sealed class CredentialStoreTests
                 }, ct));
             Assert.False(await db.KeyExistsAsync(valueName));
             Assert.Equal("other", (string?)await db.StringGetAsync(lease));
+            var lost = Assert.Single(spans);
+            Assert.Equal(ActivityStatusCode.Error, lost.Status);
+            Assert.Equal("lock_lost", lost.GetTagItem("zstack.qingtui.redis.result"));
         }
         else if (scenario == "redis-encrypted")
         {
@@ -140,6 +162,7 @@ public sealed class CredentialStoreTests
                 (_, _) => throw new InvalidOperationException(), ct));
             var actual = await store.GetOrUpdateAsync("record", _ => true, (_, _) => throw new InvalidOperationException(), ct);
             Assert.Equal(data.RefreshToken, actual.RefreshToken);
+            Assert.Contains(spans, span => Equals("Encryption", span.GetTagItem("error.type")));
         }
         else
         {
@@ -150,6 +173,20 @@ public sealed class CredentialStoreTests
             var actual = await store.GetOrUpdateAsync("record", _ => true, (_, _) => throw new InvalidOperationException(), ct);
             Assert.Equal(data.Value, actual.Value);
         }
+        Assert.All(spans.Where(span => span.Source.Name == "ZStack.QingTui.Redis"), span =>
+        {
+            Assert.Equal("QingTui.Redis.GetOrUpdate", span.OperationName);
+            Assert.Null(span.StatusDescription);
+            Assert.Empty(span.Events);
+            Assert.All(span.TagObjects, pair =>
+            {
+                Assert.True(pair.Key is "zstack.qingtui.redis.waited" or "zstack.qingtui.redis.result" or "error.type");
+                var value = pair.Value?.ToString() ?? "";
+                Assert.DoesNotContain(prefix, value);
+                Assert.DoesNotContain(data.Value, value);
+                Assert.DoesNotContain(data.RefreshToken, value);
+            });
+        });
     }
 
     private sealed class TokenHandler : HttpMessageHandler

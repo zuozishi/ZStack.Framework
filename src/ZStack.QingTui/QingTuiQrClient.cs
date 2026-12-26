@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Text.Json;
+
 namespace ZStack.QingTui;
 
 /// <summary>已获开通权限的扫码登录应用。与轻应用 AppId 和应用访问令牌分别配置。</summary>
@@ -50,24 +53,43 @@ public sealed class QingTuiQrClient
     public async Task<QingTuiQrUser> GetUserAsync(QingTuiQrSession session, CancellationToken cancellationToken = default)
     {
         ValidateSession(session);
-        var uri = QingTuiClient.BuildUri(_host, "/oauth/user/info",
-            [new("client_id", _clientId), new("open_id", session.OpenId), new("access_token", session.AccessToken)]);
-        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        var json = await QingTuiClient.SendAsync(_http, request, false, false, cancellationToken);
-        QingTuiClient.RequiredString(json, "name");
-        return QingTuiClient.Read<QingTuiQrUser>(json);
+        return await RequestAsync("qr.user", "/oauth/user/info",
+            [new("client_id", _clientId), new("open_id", session.OpenId), new("access_token", session.AccessToken)],
+            static json =>
+            {
+                QingTuiClient.RequiredString(json, "name");
+                return QingTuiClient.Read<QingTuiQrUser>(json);
+            }, cancellationToken);
     }
 
-    private async Task<QingTuiQrSession> ExchangeCoreAsync(string path, KeyValuePair<string, string?>[] query,
-        string? expectedOpenId, CancellationToken cancellationToken)
+    private Task<QingTuiQrSession> ExchangeCoreAsync(string path, KeyValuePair<string, string?>[] query,
+        string? expectedOpenId, CancellationToken cancellationToken) =>
+        RequestAsync(expectedOpenId is null ? "qr.exchange" : "qr.refresh", path, query, json =>
+        {
+            var openId = QingTuiClient.RequiredString(json, "open_id");
+            if (expectedOpenId is not null && expectedOpenId != openId)
+                throw QingTuiClient.InvalidResponse();
+            return new QingTuiQrSession(_clientId, _host, openId,
+                QingTuiClient.RequiredString(json, "access_token"), QingTuiClient.RequiredString(json, "refresh_token"));
+        }, cancellationToken);
+
+    private async Task<T> RequestAsync<T>(string operation, string path, KeyValuePair<string, string?>[] query,
+        Func<JsonElement, T> read, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, QingTuiClient.BuildUri(_host, path, query));
-        var json = await QingTuiClient.SendAsync(_http, request, false, false, cancellationToken);
-        var openId = QingTuiClient.RequiredString(json, "open_id");
-        if (expectedOpenId is not null && expectedOpenId != openId)
-            throw QingTuiClient.InvalidResponse();
-        return new QingTuiQrSession(_clientId, _host, openId,
-            QingTuiClient.RequiredString(json, "access_token"), QingTuiClient.RequiredString(json, "refresh_token"));
+        using var activity = QingTuiTracing.StartRequest(operation, HttpMethod.Get);
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, QingTuiClient.BuildUri(_host, path, query));
+            var json = await QingTuiClient.SendAsync(_http, request, false, false, cancellationToken, activity);
+            var result = read(json);
+            activity?.SetStatus(ActivityStatusCode.Ok);
+            return result;
+        }
+        catch (Exception error)
+        {
+            QingTuiTracing.Fail(activity, error);
+            throw;
+        }
     }
 
     private void ValidateSession(QingTuiQrSession session)

@@ -340,6 +340,7 @@ try {
     Test-ZStackConsumer $build 'ZStack.OpenTelemetry.AspNetCore' $version $targets @('ZStack.OpenTelemetry')
     Test-ZStackConsumer $build 'OpenTelemetryDemo' $version $targets @('ZStack.OpenTelemetry')
     Test-ZStackConsumer $build 'ZStack.OpenTelemetry.Tests' $version $targets @(
+        'ZStack.QingTui', 'ZStack.QingTui.AspNetCore',
         'ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Caching',
         'ZStack.Messaging.EasyNetQ', 'ZStack.Hangfire')
     Test-ZStackConsumer $build 'ZStack.SqlSugar' $version $targets @()

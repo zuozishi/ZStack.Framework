@@ -12,9 +12,11 @@ public sealed partial class QingTuiClient
     public async Task<QingTuiMember> GetMemberAsync(string userId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
-        var data = await GetMemberDataAsync(MembersPath, [new("userId", userId)], cancellationToken);
-        var member = ReadMember(data);
-        return member.UserId == userId ? member : throw InvalidResponse();
+        return await RequestAsync("member.get", HttpMethod.Get, MembersPath, cancellationToken, response =>
+        {
+            var member = ReadMember(RequiredProperty(response, "data"));
+            return member.UserId == userId ? member : throw InvalidResponse();
+        }, query: [new("userId", userId)], canRetry: true, requireCode: true);
     }
 
     /// <summary>
@@ -39,9 +41,11 @@ public sealed partial class QingTuiClient
             query.Add(new("organizationId", organizationId));
         }
 
-        var data = await GetMemberDataAsync(MembersPath + "/list", query, cancellationToken);
-        var result = ReadDirectoryList(data, "list", ReadMember);
-        return result.Count <= pageSize ? result : throw InvalidResponse();
+        return await RequestAsync("member.list", HttpMethod.Get, MembersPath + "/list", cancellationToken, response =>
+        {
+            var result = ReadDirectoryList(RequiredProperty(response, "data"), "list", ReadMember);
+            return result.Count <= pageSize ? result : throw InvalidResponse();
+        }, query: query, canRetry: true, requireCode: true);
     }
 
     /// <summary>
@@ -89,12 +93,12 @@ public sealed partial class QingTuiClient
             throw new ArgumentException("请提供至少一个手机号，且不能包含空值。", nameof(mobiles));
         }
 
-        var data = await GetMemberDataAsync(MembersPath + "/userid/list", query, cancellationToken);
-        return ReadDirectoryList(data, "list", item => new QingTuiMobileUser
-        {
-            Mobile = RequiredString(item, "mobile"),
-            UserId = RequiredString(item, "userId")
-        });
+        return await RequestAsync("member.by_mobile", HttpMethod.Get, MembersPath + "/userid/list", cancellationToken,
+            static response => ReadDirectoryList(RequiredProperty(response, "data"), "list", item => new QingTuiMobileUser
+            {
+                Mobile = RequiredString(item, "mobile"),
+                UserId = RequiredString(item, "userId")
+            }), query: query, canRetry: true, requireCode: true);
     }
 
     /// <summary>通过国家代码和手机号创建成员，返回企业成员 ID。</summary>
@@ -103,9 +107,9 @@ public sealed partial class QingTuiClient
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(countryCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(mobile);
-        var response = await RequestAsync(HttpMethod.Post, MembersPath, cancellationToken,
+        return await RequestAsync("member.create", HttpMethod.Post, MembersPath, cancellationToken,
+            static response => RequiredString(RequiredProperty(response, "data"), "userId"),
             MemberBody(profile, countryCode, mobile), requireCode: true);
-        return RequiredString(RequiredProperty(response, "data"), "userId");
     }
 
     /// <summary>更新成员。调用方需根据目标部署明确指定 userId 或 accountId，失败时不会换字段重试。</summary>
@@ -119,22 +123,14 @@ public sealed partial class QingTuiClient
             QingTuiMemberIdField.AccountId => MemberBody(profile, accountId: id),
             _ => throw new ArgumentOutOfRangeException(nameof(idField))
         };
-        return RequestAsync(HttpMethod.Put, MembersPath, cancellationToken, body, requireCode: true);
+        return CommandAsync("member.update", HttpMethod.Put, MembersPath, cancellationToken, body);
     }
 
     /// <summary>删除企业成员。通过 DELETE 请求体传递 userId。</summary>
     public Task DeleteMemberAsync(string userId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
-        return RequestAsync(HttpMethod.Delete, MembersPath, cancellationToken, JsonBody(new { userId }), requireCode: true);
-    }
-
-    private async Task<JsonElement> GetMemberDataAsync(string path, IEnumerable<KeyValuePair<string, string?>> query,
-        CancellationToken cancellationToken)
-    {
-        var response = await RequestAsync(HttpMethod.Get, path, cancellationToken, query: query,
-            canRetry: true, requireCode: true);
-        return RequiredProperty(response, "data");
+        return CommandAsync("member.delete", HttpMethod.Delete, MembersPath, cancellationToken, JsonBody(new { userId }));
     }
 
     private static QingTuiMember ReadMember(JsonElement item)

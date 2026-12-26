@@ -49,9 +49,15 @@ public sealed partial class QingTuiClient
             body = MessageFields.Text(message.Body),
             url = MessageFields.Url(message.Url, requireHttps: bearer)
         }, bearer ? 100 : 50);
-        var response = await RequestAsync(HttpMethod.Post, prefix + recipient.Route, cancellationToken, payload,
-            auth: bearer ? QingTuiAuth.Bearer : QingTuiAuth.Query, requireCode: true, useAlternateHost: bearer);
+        return await RequestAsync("process.send", HttpMethod.Post, prefix + recipient.Route, cancellationToken,
+            response => ReadReceipts(response, recipient, bearer), payload,
+            auth: bearer ? QingTuiAuth.Bearer : QingTuiAuth.Query, requireCode: true, useAlternateHost: bearer,
+            recipient: recipient.Route);
+    }
 
+    private static IReadOnlyList<QingTuiProcessReceipt> ReadReceipts(JsonElement response,
+        QingTuiRecipient recipient, bool bearer)
+    {
         var data = RequiredProperty(response, "data");
         if (recipient.OpenIds is not { } ids)
         {
@@ -97,7 +103,7 @@ public sealed partial class QingTuiClient
     {
         var bearer = UsesBearer(protocol);
         var path = bearer ? "/message/update/process/complete" : "/v1/message/process/complete";
-        await RequestAsync(HttpMethod.Post, path, cancellationToken,
+        await RequestAsync("process.complete", HttpMethod.Post, path, cancellationToken, static _ => true,
             JsonBody(new { msg_id = QingTuiRecipient.CheckId(messageId), open_id = QingTuiRecipient.CheckId(openId) }),
             auth: bearer ? QingTuiAuth.Bearer : QingTuiAuth.Query, requireCode: true, useAlternateHost: bearer);
     }

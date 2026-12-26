@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -76,8 +77,8 @@ public sealed partial class QingTuiClient
         DisplayName = options.DisplayName;
         store ??= new MemoryCredentialStore();
         var scope = CredentialSlot.MakeScope(_host.AbsoluteUri, AppId, _secret);
-        _access = new CredentialSlot(scope + ":access", store, _clock, RenewAccessAsync);
-        _ticket = new CredentialSlot(scope + ":ticket", store, _clock, RenewTicketAsync);
+        _access = new CredentialSlot(scope, "access", store, _clock, RenewAccessAsync);
+        _ticket = new CredentialSlot(scope, "ticket", store, _clock, RenewTicketAsync);
     }
 
     /// <summary>应用 ID。</summary>
@@ -113,11 +114,38 @@ public sealed partial class QingTuiClient
         return new UriBuilder(address) { Query = string.Join("&", pairs) }.Uri;
     }
 
-    internal async Task<JsonElement> RequestAsync(HttpMethod method, string path, CancellationToken cancellationToken,
+    private Task CommandAsync(string operation, HttpMethod method, string path, CancellationToken cancellationToken,
+        HttpContent content) => RequestAsync(operation, method, path, cancellationToken, static _ => true,
+            content, requireCode: true);
+
+    // 同一次业务调用中的凭据获取、一次受控重试和最终字段校验属于同一个跨度。
+    private async Task<T> RequestAsync<T>(string operation, HttpMethod method, string path, CancellationToken cancellationToken,
+        Func<JsonElement, T> read,
         HttpContent? content = null, IEnumerable<KeyValuePair<string, string?>>? query = null,
-        QingTuiAuth auth = QingTuiAuth.Query, bool canRetry = false, bool requireCode = false, bool useAlternateHost = false)
+        QingTuiAuth auth = QingTuiAuth.Query, bool canRetry = false, bool requireCode = false, bool useAlternateHost = false,
+        string? messageType = null, string? recipient = null)
     {
         using var owned = content;
+        using var activity = QingTuiTracing.StartRequest(operation, method, messageType, recipient);
+        try
+        {
+            var response = await RequestCoreAsync(method, path, cancellationToken, content, query,
+                auth, canRetry, requireCode, useAlternateHost, activity);
+            var result = read(response);
+            QingTuiTracing.Complete(activity, result);
+            return result;
+        }
+        catch (Exception error)
+        {
+            QingTuiTracing.Fail(activity, error);
+            throw;
+        }
+    }
+
+    private async Task<JsonElement> RequestCoreAsync(HttpMethod method, string path, CancellationToken cancellationToken,
+        HttpContent? content, IEnumerable<KeyValuePair<string, string?>>? query,
+        QingTuiAuth auth, bool canRetry, bool requireCode, bool useAlternateHost, Activity? activity)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         var parameters = query?.ToArray() ?? [];
         var streaming = content?.Headers.ContentType?.MediaType == "application/x-ndjson";
@@ -142,13 +170,16 @@ public sealed partial class QingTuiClient
                     request.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
                     request.Headers.TransferEncodingChunked = true;
                 }
-                return await SendAsync(_http, request, requireCode, streaming, cancellationToken);
+                return await SendAsync(_http, request, requireCode, streaming, cancellationToken, activity);
             }
             catch (QingTuiException ex) when (credential is not null && ex.ErrorCode is 42001 or 42403)
             {
                 _access.Reject(credential);
                 if (!canRetry || method != HttpMethod.Get || content is not null || attempt != 0)
                     throw;
+                activity?.SetTag("zstack.qingtui.retry_count", 1);
+                activity?.SetTag("zstack.qingtui.retry_code", ex.ErrorCode);
+                activity?.SetTag("http.response.status_code", null);
             }
             catch (Exception ex) when (ex is FormatException or ArgumentException)
             {
@@ -158,13 +189,14 @@ public sealed partial class QingTuiClient
     }
 
     internal static async Task<JsonElement> SendAsync(HttpClient client, HttpRequestMessage request,
-        bool requireCode, bool streaming, CancellationToken cancellationToken)
+        bool requireCode, bool streaming, CancellationToken cancellationToken, Activity? activity)
     {
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(streaming ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(60));
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            activity?.SetTag("http.response.status_code", (int)response.StatusCode);
             if (!response.IsSuccessStatusCode)
                 throw new QingTuiException(QingTuiFailure.Transport, response.StatusCode);
             await response.Content.LoadIntoBufferAsync(16 * 1024 * 1024, timeout.Token);

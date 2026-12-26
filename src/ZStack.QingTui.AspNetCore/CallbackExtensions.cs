@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
@@ -12,6 +13,8 @@ namespace ZStack.QingTui.AspNetCore;
 /// <summary>由宿主显式映射轻推回调，处理委托使用每次新投递独立的服务作用域。</summary>
 public static class CallbackExtensions
 {
+    private static readonly ActivitySource Source = new("ZStack.QingTui.AspNetCore");
+
     /// <summary>在一条固定路径接收 GET 校验和 POST 消息，处理成功后返回 200。</summary>
     public static IEndpointConventionBuilder MapZStackQingTuiMessages(this IEndpointRouteBuilder endpoints,
         string path, QingTuiMessageCallbackOptions options,
@@ -31,8 +34,8 @@ public static class CallbackExtensions
         }
 
         var dispatcher = new Dispatcher<QingTuiUserMessage>(endpoints.ServiceProvider, handler);
-        return endpoints.MapMethods(path, [HttpMethods.Get, HttpMethods.Post], context =>
-            ReceiveAsync(context, options, dispatcher));
+        return endpoints.MapMethods(path, [HttpMethods.Get, HttpMethods.Post],
+            Trace("message", (context, activity) => ReceiveAsync(context, options, dispatcher, activity)));
     }
 
     /// <summary>显式映射智能助理 POST 验证和事件通知。始终要求宿主认证并满足具名授权策略。</summary>
@@ -50,9 +53,50 @@ public static class CallbackExtensions
         }
 
         var dispatcher = new Dispatcher<QingTuiAssistantEvent>(endpoints.ServiceProvider, handler);
-        return endpoints.MapPost(path, context => ReceiveEventAsync(context, options, dispatcher))
+        return endpoints.MapPost(path,
+            Trace("event", (context, activity) => ReceiveEventAsync(context, options, dispatcher, activity)))
             .RequireAuthorization(options.AuthorizationPolicy);
     }
+
+    // HTTP 入站跨度由宿主负责。只使用固定分类，绝不读取业务传入的消息类型、路径或标识。
+    private static RequestDelegate Trace(string kind, Func<HttpContext, Activity?, Task> receive) => async context =>
+    {
+        using var activity = Source.StartActivity("QingTui.Callback");
+        if (activity?.IsAllDataRequested != true)
+        {
+            await receive(context, null);
+            return;
+        }
+
+        activity.SetTag("zstack.qingtui.callback", kind);
+        try
+        {
+            await receive(context, activity);
+            var status = context.Response.StatusCode;
+            activity.SetTag("http.response.status_code", status);
+            if (context.RequestAborted.IsCancellationRequested)
+                activity.SetTag("zstack.qingtui.canceled", true);
+            else if (status == StatusCodes.Status200OK)
+                activity.SetStatus(ActivityStatusCode.Ok);
+            else
+            {
+                activity.SetStatus(ActivityStatusCode.Error);
+                activity.SetTag("error.type", status switch
+                {
+                    StatusCodes.Status403Forbidden => "Forbidden",
+                    StatusCodes.Status413PayloadTooLarge => "PayloadTooLarge",
+                    StatusCodes.Status503ServiceUnavailable => "Processing",
+                    _ => "InvalidRequest"
+                });
+            }
+        }
+        catch
+        {
+            activity.SetStatus(ActivityStatusCode.Error);
+            activity.SetTag("error.type", "Transport");
+            throw;
+        }
+    };
 
     private static void Validate(IEndpointRouteBuilder endpoints, string path, QingTuiCallbackOptions options)
     {
@@ -68,7 +112,7 @@ public static class CallbackExtensions
     }
 
     private static async Task ReceiveAsync(HttpContext context, QingTuiMessageCallbackOptions options,
-        Dispatcher<QingTuiUserMessage> dispatcher)
+        Dispatcher<QingTuiUserMessage> dispatcher, Activity? activity)
     {
         var request = context.Request;
         var challenge = HttpMethods.IsGet(request.Method);
@@ -96,21 +140,22 @@ public static class CallbackExtensions
                     return;
                 }
                 await EchoAsync(context, Encoding.UTF8.GetBytes(plaintext), "text/plain", cancellation);
+                activity?.SetTag("zstack.qingtui.result", "challenge");
                 return;
             }
 
             var message = new QingTuiUserMessage(JsonElement.Parse(plaintext, Payload.Options));
             var key = new QingTuiDeliveryId(message.AppId, message.DomainId, false, message.MessageId);
-            await dispatcher.DeliverAsync(context, options, key, message, cancellation);
+            await dispatcher.DeliverAsync(context, options, key, message, cancellation, activity);
         }
         catch (Exception e) when (!context.Response.HasStarted)
         {
-            Reject(context, e, cancellation);
+            Reject(context, e, cancellation, activity);
         }
     }
 
     private static async Task ReceiveEventAsync(HttpContext context, QingTuiEventCallbackOptions options,
-        Dispatcher<QingTuiAssistantEvent> dispatcher)
+        Dispatcher<QingTuiAssistantEvent> dispatcher, Activity? activity)
     {
         if (context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null ||
             !context.User.Identities.Any(i => i.IsAuthenticated))
@@ -137,20 +182,22 @@ public static class CallbackExtensions
                 var budget = TimeSpan.FromMilliseconds(900) - dispatcher.Clock.GetElapsedTime(started);
                 if (budget <= TimeSpan.Zero)
                 {
+                    activity?.SetTag("zstack.qingtui.result", "timeout");
                     Respond(context, StatusCodes.Status503ServiceUnavailable);
                     return;
                 }
                 deadline.CancelAfter(budget);
                 await EchoAsync(context, bytes, "application/json", cancellation);
+                activity?.SetTag("zstack.qingtui.result", "challenge");
                 return;
             }
             var notification = new QingTuiAssistantEvent(body);
             var key = new QingTuiDeliveryId(notification.AppId, notification.DomainId, true, notification.EventId);
-            await dispatcher.DeliverAsync(context, options, key, notification, cancellation);
+            await dispatcher.DeliverAsync(context, options, key, notification, cancellation, activity);
         }
         catch (Exception e) when (!context.Response.HasStarted)
         {
-            Reject(context, e, cancellation);
+            Reject(context, e, cancellation, activity);
         }
     }
 
@@ -163,8 +210,10 @@ public static class CallbackExtensions
         return source;
     }
 
-    private static void Reject(HttpContext context, Exception exception, CancellationToken cancellation)
+    private static void Reject(HttpContext context, Exception exception, CancellationToken cancellation, Activity? activity)
     {
+        if (cancellation.IsCancellationRequested && !context.RequestAborted.IsCancellationRequested)
+            activity?.SetTag("zstack.qingtui.result", "timeout");
         var code = cancellation.IsCancellationRequested
             ? StatusCodes.Status503ServiceUnavailable
             : exception is BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge }
@@ -218,13 +267,15 @@ public static class CallbackExtensions
     private sealed class Dispatcher<T>(IServiceProvider services,
         Func<T, IServiceProvider, CancellationToken, Task> handler)
     {
+        private enum Delivery { Processed, Duplicate, Failed }
+
         internal TimeProvider Clock { get; } = services.GetService<TimeProvider>() ?? TimeProvider.System;
         private readonly IQingTuiCallbackInbox _inbox = services.GetService<IQingTuiCallbackInbox>() ??
             new QingTuiMemoryInbox(clock: services.GetService<TimeProvider>());
         private readonly IServiceScopeFactory _scopes = services.GetRequiredService<IServiceScopeFactory>();
 
         internal async Task DeliverAsync(HttpContext context, QingTuiCallbackOptions options,
-            QingTuiDeliveryId id, T data, CancellationToken cancellation)
+            QingTuiDeliveryId id, T data, CancellationToken cancellation, Activity? activity)
         {
             if (options.AppId != id.AppId || (options.DomainId is not null && options.DomainId != id.DomainId))
             {
@@ -234,26 +285,34 @@ public static class CallbackExtensions
 
             // 忽略取消的处理器也必须等到真正结束才能释放作用域、判定成功或再次执行。
             var delivered = await DispatchAsync(id, data, cancellation).WaitAsync(cancellation);
-            Respond(context, delivered ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
+            activity?.SetTag("zstack.qingtui.result", delivered switch
+            {
+                Delivery.Processed => "processed",
+                Delivery.Duplicate => "duplicate",
+                _ => cancellation.IsCancellationRequested ? "timeout" : "failed"
+            });
+            Respond(context, delivered == Delivery.Failed ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status200OK);
         }
 
-        private async Task<bool> DispatchAsync(QingTuiDeliveryId id, T data, CancellationToken cancellation)
+        private async Task<Delivery> DispatchAsync(QingTuiDeliveryId id, T data, CancellationToken cancellation)
         {
             await Task.Yield();
             try
             {
+                var handled = false;
                 await _inbox.DispatchAsync(id, async token =>
                 {
                     token.ThrowIfCancellationRequested();
+                    handled = true;
                     await using var scope = _scopes.CreateAsyncScope();
                     await handler(data, scope.ServiceProvider, token);
                 }, cancellation);
-                return true;
+                return handled ? Delivery.Processed : Delivery.Duplicate;
             }
             catch (Exception)
             {
                 // 用户回调及持久化异常可能带有凭据和业务正文，不能把原始异常交给 HTTP 异常管道。
-                return false;
+                return Delivery.Failed;
             }
         }
     }

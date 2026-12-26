@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -10,6 +11,8 @@ namespace ZStack.QingTui.Redis;
 /// <summary>通过 Redis 共享加密的轻推凭据。连接由宿主持有，单次刷新最多 45 秒。</summary>
 public sealed class RedisQingTuiCredentialStore : IQingTuiCredentialStore
 {
+    private static readonly ActivitySource Source = new("ZStack.QingTui.Redis");
+
     private const string Publish = """
         if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
         redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[3])
@@ -49,20 +52,59 @@ public sealed class RedisQingTuiCredentialStore : IQingTuiCredentialStore
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(reusable);
         ArgumentNullException.ThrowIfNull(renew);
+        using var activity = Source.StartActivity("QingTui.Redis.GetOrUpdate");
+        try
+        {
+            var result = await GetOrUpdateCoreAsync(key, reusable, renew, cancellationToken, activity);
+            activity?.SetStatus(ActivityStatusCode.Ok);
+            return result;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            activity?.SetTag("zstack.qingtui.canceled", true);
+            throw;
+        }
+        catch (Exception error)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error);
+            activity?.SetTag("error.type", error switch
+            {
+                OperationCanceledException or TimeoutException => "Timeout",
+                CryptographicException => "Encryption",
+                QingTuiException => "Renewal",
+                _ => "Credentials"
+            });
+            throw;
+        }
+    }
+
+    private async Task<QingTuiCredential> GetOrUpdateCoreAsync(string key, Func<QingTuiCredential, bool> reusable,
+        Func<QingTuiCredential?, CancellationToken, Task<QingTuiCredential>> renew, CancellationToken cancellationToken,
+        Activity? activity)
+    {
         var name = $"{_prefix}:qt:{{{key}}}";
         RedisKey lease = name + ":lock";
         var owner = Guid.NewGuid().ToString("N");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(45));
         var ct = timeout.Token;
+        var waited = false;
         while (true)
         {
             ct.ThrowIfCancellationRequested();
             var current = await ReadAsync(name, ct);
             if (current is not null && reusable(current))
+            {
+                activity?.SetTag("zstack.qingtui.redis.result", "hit");
                 return current;
+            }
             if (await _database.LockTakeAsync(lease, owner, TimeSpan.FromMinutes(1)).WaitAsync(ct))
                 break;
+            if (!waited)
+            {
+                activity?.SetTag("zstack.qingtui.redis.waited", true);
+                waited = true;
+            }
             await Task.Delay(Random.Shared.Next(50, 151), ct);
         }
 
@@ -72,7 +114,10 @@ public sealed class RedisQingTuiCredentialStore : IQingTuiCredentialStore
             // 获取锁前，另一个实例可能已经完成签发。
             var latest = await ReadAsync(name, ct);
             if (latest is not null && reusable(latest))
+            {
+                activity?.SetTag("zstack.qingtui.redis.result", "hit");
                 return latest;
+            }
             var updated = await renew(latest, ct);
             ct.ThrowIfCancellationRequested();
             var keepUntil = updated.RefreshTokenExpiresAt > updated.ExpiresAt
@@ -83,6 +128,7 @@ public sealed class RedisQingTuiCredentialStore : IQingTuiCredentialStore
             var result = await _database.ScriptEvaluateAsync(Publish, [lease, name],
                 [owner, Protect(updated, name), ttl]).WaitAsync(ct);
             published = (long)result == 1;
+            activity?.SetTag("zstack.qingtui.redis.result", published ? "stored" : "lock_lost");
             if (!published)
                 throw new InvalidOperationException("轻推凭据刷新期间失去 Redis 锁。");
             return updated;

@@ -113,9 +113,9 @@ public sealed partial class QingTuiClient
             throw new ArgumentException("此消息类型不支持向全部关注者发送。", nameof(recipient));
         }
 
-        var result = await RequestAsync(HttpMethod.Post, $"/v1/message/{type}/send/{recipient.Route}",
-            cancellationToken, recipient.Envelope(message), requireCode: true);
-        return RequiredString(result, "data");
+        return await RequestAsync("message.send", HttpMethod.Post, $"/v1/message/{type}/send/{recipient.Route}",
+            cancellationToken, static result => RequiredString(result, "data"), recipient.Envelope(message),
+            requireCode: true, messageType: type, recipient: recipient.Route);
     }
 
     /// <summary>显式调用历史富文本接口，仅用于已确认兼容的部署。仅支持指定名单和全部关注者。</summary>
@@ -138,8 +138,8 @@ public sealed partial class QingTuiClient
             }),
             _ => throw new ArgumentException("历史富文本仅支持全部关注者或不超过 50 人的名单。", nameof(recipient))
         };
-        var result = await RequestAsync(HttpMethod.Post, $"/v1/message/{recipient.Route}/send",
-            cancellationToken, content);
-        return RequiredString(result, "msg_id");
+        return await RequestAsync("message.send", HttpMethod.Post, $"/v1/message/{recipient.Route}/send",
+            cancellationToken, static result => RequiredString(result, "msg_id"), content,
+            messageType: "richmsg", recipient: recipient.Route);
     }
 }

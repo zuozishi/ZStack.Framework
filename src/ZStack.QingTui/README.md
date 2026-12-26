@@ -34,6 +34,14 @@ var signature = await app.GetJsSignatureAsync("https://orders.example.com/order?
 
 发送前先用 `GetOpenIdAsync` 映射成员，再显式选择 `QingTuiRecipient`。写入、发送和一次性授权码操作不会自动重试。遇到 `QingTuiException` 时记录错误分类和业务码，先核对有副作用的请求是否已执行。
 
+## 链路追踪
+
+宿主启用 `ZStack.OpenTelemetry` 后会自动订阅 `ZStack.QingTui`。轻推只使用 .NET 的 `ActivitySource`，无需在客户端配置采样或导出。
+
+- 按 `zstack.qingtui.operation` 查找 `QingTui.Request`。同一次查询的凭据获取、HTTP 请求和过期重试在同一条链路上。HTTP 200 仍可能有平台错误或无效响应，请核对 `error.type` 和 `zstack.qingtui.error_code`。
+- `QingTui.Credential` 记录凭据类型与缓存结果。`QingTui.Sign` 用于网页签名，`QingTui.Stream` 关联占位与流式发送。
+- 轻推标签不记录应用或成员标识、令牌、签名、URL、消息正文和异常原文。
+
 ## 部署
 
 - 单宿主默认使用内存缓存，访问令牌与 JS 票据独立续期。相同凭据的并发刷新共享结果。多副本部署可注册 `ZStack.QingTui.Redis`，也可实现 `IQingTuiCredentialStore`。

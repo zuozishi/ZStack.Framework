@@ -9,10 +9,11 @@ public sealed partial class QingTuiClient
     public async Task<QingTuiLegacyMember> GetLegacyMemberAsync(string userId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
-        var response = await RequestAsync(HttpMethod.Get, "/team/member/detail", cancellationToken,
-            query: [new("user_id", userId)], canRetry: true);
-        var member = ReadLegacyMember(response);
-        return member.UserId == userId ? member : throw InvalidResponse();
+        return await RequestAsync("legacy_member.get", HttpMethod.Get, "/team/member/detail", cancellationToken, response =>
+        {
+            var member = ReadLegacyMember(response);
+            return member.UserId == userId ? member : throw InvalidResponse();
+        }, query: [new("user_id", userId)], canRetry: true);
     }
 
     /// <summary>按历史协议读取成员。省略部门读取全部成员，提供部门 ID 时只查询该部门的直接成员。</summary>
@@ -20,9 +21,9 @@ public sealed partial class QingTuiClient
         string? organizationId = null, CancellationToken cancellationToken = default)
     {
         var path = organizationId is null ? "/team/member/all/paged" : "/team/member/org/paged";
-        var response = await RequestAsync(HttpMethod.Get, path, cancellationToken,
+        return await RequestAsync("legacy_member.list", HttpMethod.Get, path, cancellationToken,
+            static response => ReadDirectoryPage(response, ReadLegacyMember),
             query: PageQuery(page, pageSize, organizationId), canRetry: true);
-        return ReadDirectoryPage(response, ReadLegacyMember);
     }
 
     /// <summary>读取从指定时间（含）开始的成员变更，包括退出企业的记录。翻页时请保持同一起点。</summary>
@@ -31,9 +32,9 @@ public sealed partial class QingTuiClient
     {
         var query = PageQuery(page, pageSize);
         query.Add(new("sync_time", SyncTime(syncTime)));
-        var response = await RequestAsync(HttpMethod.Get, "/team/member/sync", cancellationToken,
+        return await RequestAsync("legacy_member.sync", HttpMethod.Get, "/team/member/sync", cancellationToken,
+            static response => ReadDirectoryPage(response, item => ReadChange(item, ReadLegacyMember)),
             query: query, canRetry: true);
-        return ReadDirectoryPage(response, item => ReadChange(item, ReadLegacyMember));
     }
 
     /// <summary>按指定历史表单协议创建成员，只向已确认支持此协议的平台提交初始密码。</summary>
@@ -59,8 +60,8 @@ public sealed partial class QingTuiClient
             fields.Add(new("mail", mail));
         }
 
-        var response = await RequestAsync(HttpMethod.Post, path, cancellationToken, new FormUrlEncodedContent(fields));
-        return RequiredString(response, "user_id");
+        return await RequestAsync("legacy_member.create", HttpMethod.Post, path, cancellationToken,
+            static response => RequiredString(response, "user_id"), new FormUrlEncodedContent(fields));
     }
 
     /// <summary>按指定历史表单协议修改成员。仅提交已赋值的字段。</summary>
@@ -80,8 +81,8 @@ public sealed partial class QingTuiClient
             throw new ArgumentException("请指定要更新的字段。", nameof(member));
         }
         fields.Add(new("user_id", userId));
-        return RequestAsync(HttpMethod.Post, "/team/member/update/single", cancellationToken,
-            new FormUrlEncodedContent(fields), requireCode: true);
+        return CommandAsync("legacy_member.update", HttpMethod.Post, "/team/member/update/single", cancellationToken,
+            new FormUrlEncodedContent(fields));
     }
 
     /// <summary>按指定历史表单协议删除企业成员。</summary>
@@ -95,8 +96,8 @@ public sealed partial class QingTuiClient
             QingTuiLegacyMemberProtocol.OriginalSdk => "/team/member/delete",
             _ => throw new ArgumentOutOfRangeException(nameof(protocol))
         };
-        return RequestAsync(HttpMethod.Post, path, cancellationToken,
-            new FormUrlEncodedContent([new("user_id", userId)]), requireCode: true);
+        return CommandAsync("legacy_member.delete", HttpMethod.Post, path, cancellationToken,
+            new FormUrlEncodedContent([new("user_id", userId)]));
     }
 
     private static QingTuiLegacyMember ReadLegacyMember(JsonElement item)

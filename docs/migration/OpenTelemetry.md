@@ -32,10 +32,11 @@ builder.Services.AddZStackOpenTelemetry(builder.Configuration)
 
 ## 3. 验证跨模块链路
 
-- Web 请求通过 `traceparent` 接入。通用包使用 HttpClient 探针，并监听 `SqlSugar`、`ZStack.Messaging.EasyNetQ` 和 `ZStack.Hangfire`。后面三个模块无需引用 OpenTelemetry SDK。接入时一起更新相应的 ZStack 包。
+- Web 请求通过 `traceparent` 接入。通用包启用 HttpClient 探针，默认监听 SqlSugar、EasyNetQ、Hangfire、通用缓存和轻推。各业务包无需引用 OpenTelemetry SDK。接入时一起更新相应的 ZStack 包。
 - [EasyNetQ](../../src/ZStack.Messaging.EasyNetQ/MessageTracing.cs) 的默认发布管道在存在监听器时记录 `EventBus.Publish`，向消息头副本写入 W3C `traceparent`。调用方已有同名头时保留原值。消费端接受字符串或字节形式的头，每次尝试产生一个 `EventBus.Consume`。应用自定义生产管道需要自行传播。
 - [Hangfire](../../src/ZStack.Hangfire/JobTracingFilter.cs) 在创建作业时保存 `ZStack.TraceParent`，每次执行记录 `Hangfire.Execute`。自动重试沿用提交时的父级。没有上游的周期任务可开始独立追踪。消息与作业均不复制 Baggage。报表中不使用消息正文、业务参数或任务 ID 分组。
 - [通用缓存](Caching.md)同步提供 `ZStack.Caching` 追踪和指标。使用 `zstack.cache.operations` 按结果统计命中、未命中、失败与取消，`zstack.cache.duration` 以秒记录操作耗时。
+- [轻推](QingTui.md#追踪轻推调用)的客户端、Redis 凭据存储和 ASP.NET Core 回调分别提供追踪源。按 `zstack.qingtui.operation` 区分查询、凭据签发和消息发送，检查业务失败时的错误类型与平台码。
 - SqlSugar 命令跨度为 `SqlSugar.Command`。追踪逻辑库名和操作，避免把原始 SQL、参数或连接串加入标签。检查导出端是否能从同一个 Trace ID 定位请求、发布、消费、作业和数据库调用。
 
 ## 4. 灰度与回退

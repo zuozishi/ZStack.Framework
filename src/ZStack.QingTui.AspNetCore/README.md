@@ -59,6 +59,10 @@ builder.Services.AddSingleton<IQingTuiMessageCodec>(
 
 订阅验证和事件 POST 都要求满足具名策略并通过身份认证。官方没有规定统一的请求凭据，请由应用或可信网关验证真实来源，并由认证方案建立身份。禁止仅凭外部可任意填写的请求头信任发送方。端点拒绝 `AllowAnonymous` 元数据。验证请求只接受单一非空 `CHALLENGE` 字段，原样回显 JSON 字节。平台要求 1 秒内完成验证，网关和认证耗时也应计入。普通通知须符合 `event_callback` 格式，支持提及、文字回复、群成员变更。扩展字段从 `Data` 中读取。
 
+## 链路追踪
+
+宿主启用 `ZStack.OpenTelemetry` 后自动订阅 `ZStack.QingTui.AspNetCore`。再调用 `AddZStackAspNetCoreInstrumentation()` 可同时查看入站 HTTP 请求。在 `QingTui.Callback` 上按 `zstack.qingtui.callback` 区分消息和事件，按 `zstack.qingtui.result` 区分验证、已处理、重复、超时或处理失败。进入端点之前被授权中间件拒绝的请求请查看 HTTP 追踪。轻推追踪不记录投递标识、密文、正文或签名。
+
 ## 重复投递
 
 若未注入 `IQingTuiCallbackInbox`，每条路由默认使用自己的 `QingTuiMemoryInbox`。相同应用、企业、投递类型和消息或事件 ID 的并发请求等待同一次提交，成功后默认保留 15 分钟。容量默认 10000 条，耗尽时拒绝新增投递，避免提前淘汰去重记录。可将自定义收件箱作为单例注册，替换进程内实现。多实例部署和服务重启需要共享持久化收件箱，并在业务提交端以同一键保证幂等。

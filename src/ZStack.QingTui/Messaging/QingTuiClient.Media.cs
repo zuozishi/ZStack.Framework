@@ -59,9 +59,9 @@ public sealed partial class QingTuiClient
         file.Headers.ContentType = new MediaTypeHeaderValue(mime);
         multipart.Add(file, "media", fileName);
 
-        var response = await RequestAsync(HttpMethod.Post, "/v1/media/upload", cancellationToken, multipart,
-            query: [new("type", wireType)]);
-        return RequiredString(response, "media_id");
+        return await RequestAsync("media.upload", HttpMethod.Post, "/v1/media/upload", cancellationToken,
+            static response => RequiredString(response, "media_id"), multipart,
+            query: [new("type", wireType)], messageType: wireType);
     }
 
     private static string GetImageMediaType(string fileName, ReadOnlySpan<byte> content)

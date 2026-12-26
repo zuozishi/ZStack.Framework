@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -48,18 +49,37 @@ public sealed partial class QingTuiClient
     public async Task<QingTuiLoginUser> GetLoginUserInfoAsync(string qtCode, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(qtCode);
-        var result = await RequestAsync(HttpMethod.Get, "/v1/oauth2/userinfo", cancellationToken,
+        return await RequestAsync("web.login", HttpMethod.Get, "/v1/oauth2/userinfo", cancellationToken,
+            static result =>
+            {
+                RequiredString(result, "openid");
+                return Read<QingTuiLoginUser>(result);
+            },
             query: [new("appid", AppId), new("grant_type", "client_credential"), new("qt_code", qtCode), new("secret", _secret)],
             auth: QingTuiAuth.None);
-        RequiredString(result, "openid");
-        return Read<QingTuiLoginUser>(result);
     }
 
     /// <summary>对可信来源的原始页面地址签名。保留查询串、大小写和已有转义，仅去掉 URL 片段。</summary>
     public async Task<QingTuiJsSignature> GetJsSignatureAsync(string originUrl, CancellationToken cancellationToken = default)
     {
         CheckWebAddress(originUrl, _origins);
-        var ticket = await GetJsApiTicketAsync(cancellationToken);
+        using var activity = QingTuiTracing.Source.StartActivity("QingTui.Sign");
+        try
+        {
+            var ticket = await GetJsApiTicketAsync(cancellationToken);
+            var signature = SignPage(originUrl, ticket);
+            activity?.SetStatus(ActivityStatusCode.Ok);
+            return signature;
+        }
+        catch (Exception error)
+        {
+            QingTuiTracing.Fail(activity, error);
+            throw;
+        }
+    }
+
+    private QingTuiJsSignature SignPage(string originUrl, string ticket)
+    {
         var timestamp = _clock.GetUtcNow().ToUnixTimeMilliseconds();
         var nonce = Guid.NewGuid().ToString("N");
         var fragment = originUrl.IndexOf('#');

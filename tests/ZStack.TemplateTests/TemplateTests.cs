@@ -10,19 +10,47 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task TelemetryConsoleUsesAnIndependentRuntime()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TelemetryConsoleUsesAnIndependentRuntime(bool qingTui)
     {
-        const string name = "Import.Trace";
-        var directory = await packages.GenerateAsync("zstack-console", name, false, "--opentelemetry");
-        packages.CheckReferences(directory, "ZStack.Configuration", "ZStack.OpenTelemetry");
+        var name = qingTui ? "Messaging.Trace" : "Import.Trace";
+        var directory = await packages.GenerateAsync("zstack-console", name, false,
+            qingTui ? ["--opentelemetry", "--qingtui"] : ["--opentelemetry"]);
+        List<string> libraries = ["ZStack.Configuration", "ZStack.OpenTelemetry"];
+        List<string> args = ["--Logging:Console:FormatterName=json"];
+        if (qingTui)
+        {
+            libraries.Add("ZStack.QingTui");
+            args.AddRange(["--QingTuiClient:Clients:0:AppId=offline", "--QingTuiClient:Clients:0:Secret=test-only"]);
+        }
+        packages.CheckReferences(directory, [.. libraries]);
         var output = Path.Combine(directory, "published");
         await packages.Dotnet.RunAsync(directory, "publish", "-c", "Release", "--no-restore", "-o", output);
         var app = Path.Combine(output, name + ".dll");
-        var log = await packages.Dotnet.RunAsync(directory, app, "--Logging:Console:FormatterName=json");
+        var log = await packages.Dotnet.RunAsync(directory, [app, .. args]);
         Assert.Equal(100, ReadBatchSize(log));
+        Assert.DoesNotContain("test-only", log);
         Assert.DoesNotContain("Microsoft.AspNetCore.App",
             await File.ReadAllTextAsync(Path.Combine(output, name + ".runtimeconfig.json"), Token));
+    }
+
+    [Fact]
+    public async Task WebApiCombinesQingTuiAndTelemetryWithoutACollector()
+    {
+        const string name = "Messaging.TraceApi";
+        var directory = await packages.GenerateAsync("zstack-webapi", name, false, "--qingtui", "--opentelemetry");
+        packages.CheckReferences(Path.Combine(directory, "src"), "ZStack.AspNetCore", "ZStack.QingTui",
+            "ZStack.OpenTelemetry", "ZStack.OpenTelemetry.AspNetCore");
+        var reports = Environment.GetEnvironmentVariable("ZSTACK_TEMPLATE_RESULTS") ?? directory;
+        var report = $"Generated.{name}.{Framework}.trx";
+        await packages.Dotnet.RunAsync(directory, "test", "-c", "Release", "--no-restore",
+            "--results-directory", reports, "--logger", $"trx;LogFileName={report}");
+        var tests = XDocument.Load(Path.Combine(reports, report)).Descendants()
+            .Where(item => item.Name.LocalName == "UnitTestResult").ToList();
+        Assert.Contains(tests, test => ((string?)test.Attribute("testName"))?.Contains("QingTuiClientResolvesOffline") == true);
+        Assert.All(tests, test => Assert.Equal("Passed", (string?)test.Attribute("outcome")));
     }
 
     [Fact]
