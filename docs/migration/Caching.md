@@ -41,7 +41,23 @@ builder.Services.AddZStackRedisCache(builder.Configuration.GetConnectionString("
 | `Prefix`、`InstanceName` | 为应用、环境与契约版本分配新 `Cache:Prefix`，支持 1 到 128 个 ASCII 字母、数字、点、短横线或下划线。内存默认 `local`，Redis 必填 |
 | `Get<T>`、`ContainsKey` 和 `GetExpire` | 一次 `GetAsync<T>` 返回 `Found`、`Value` 和 `TimeToLive`。未命中时剩余时间为 null，可与缓存的 null 区分。命中会刷新滑动窗口 |
 | `Set`、`Remove` | 分别使用 `SetAsync`、`RemoveAsync`。重复删除同一键成功。可传入单次 `CacheExpiration` 覆盖完整默认策略 |
-| `SearchEx` 模糊搜索 | 通用接口只按确切键操作。需要批量失效时由业务维护索引，或切换契约前缀并等待旧条目过期。避免遍历或清空共享 Redis |
+| `SearchEx` 模糊搜索 | 改用 `await cache.SearchKeysAsync("product:*", limit: 100, cancellationToken: ct)`。搜索只返回当前前缀下的业务键，支持 `*`、`?` 及反斜杠转义 |
+
+## 键格式与模糊搜索
+
+内存与 Redis 共用 `<Prefix>:<原始业务键>` 格式。配置 `Cache:Prefix=orders` 后，`product:42` 的实际键名为 `orders:product:42`。只有配置前缀参与拼接。业务键按原文保留，避免在键名中放置令牌、口令或敏感个人信息。
+
+从使用 SHA-256 键的预览版升级时，请选择未被其他应用占用的命名空间。避免使用与旧 `zstack:cache:v1:` 重叠的前缀。新版本不回读旧哈希键，旧缓存自然过期。新旧实例在滚动切换期间使用独立数据，需评估回源负载和旧缓存一致性。
+
+```csharp
+var products = await cache.SearchKeysAsync("product:*", limit: 50, cancellationToken: ct);
+var accounts = await cache.SearchKeysAsync("user:100?", cancellationToken: ct);
+var literal = await cache.SearchKeysAsync(@"item:\*", cancellationToken: ct);
+```
+
+- 模式区分大小写，匹配整个业务键。`*` 匹配零个或多个字符，`?` 匹配一个 Unicode 标量。`\*`、`\?`、`\\` 分别匹配原文的星号、问号和反斜杠。点、括号、方括号按原文匹配。空白模式会被拒绝，列举当前前缀下的键可显式传 `*`。
+- 返回值是去重的业务键列表，默认最多 100 条，`limit` 必须大于零。返回的键可直接用于 `GetAsync`、`RemoveAsync`。搜索不读取 JSON、不刷新滑动时限。结果顺序不固定，也不提供并发快照或分页保证。
+- 内存只遍历宿主独享的缓存。Redis 对精确模式使用 `EXISTS`，对模糊模式使用 `SCAN MATCH`。Redis 集群逐个扫描各主节点。达到上限立即停止，稀疏匹配仍可能遍历整个键空间。不要把任意搜索模式直接开放给外部请求。可通过取消令牌限制搜索时间。
 
 ## 读写和失败处理
 
@@ -52,7 +68,7 @@ var product = await cache.GetOrCreateAsync(key,
     new CacheExpiration(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(2)), ct);
 ```
 
-- 保持租户键的组成方式无歧义。对不受信任的输入先做授权和长度限制。不同租户和不同数据类型使用不同的键。键区分大小写。后端使用 `zstack:cache:v1:<Prefix>:<SHA-256 小写十六进制>`，摘要输入为严格 UTF-8 编码的业务键。摘要只隔离键名，内容仍为明文 JSON。
+- 保持租户键的组成方式无歧义。对不受信任的输入先做授权和长度限制。不同租户和不同数据类型使用不同的键。键区分大小写，写入前检查 UTF-8 有效性。内容以明文 JSON 保存。
 - 内存和 Redis 都保存 System.Text.Json UTF-8 快照，读取不会返回原对象引用。按需在注册时用 `configure: o => o.Json.Converters.Add(...)` 配置转换器。注册后固定配置，所有共享宿主必须保持契约一致。Redis 使用单键 Hash，保存 `json`、`idle`、`until`，时间字段按毫秒计。修改契约时换前缀。
 - 有效期默认 300 秒，最长 365 天。配置以整秒计，单次策略允许正整毫秒。滑动时限不能超过最长寿命。Redis 使用服务端时钟和单键脚本读写与续期。内存后端按条目大小估算 64 MiB 预算，容量不足时可能提前淘汰。
 - 同一宿主的 `GetOrCreateAsync`、写入和删除按键排队。并发等待者各自响应取消，工厂异常或取消不会写入，下一位可重试。工厂内避免递归获取、更新或删除同一键。跨进程可能同时回源，工厂应可重复执行。跨宿主写入以 Redis 处理顺序为准。

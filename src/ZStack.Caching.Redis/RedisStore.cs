@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Unicode;
 using StackExchange.Redis;
 
 namespace ZStack.Caching.Redis;
@@ -43,6 +45,72 @@ internal sealed class RedisStore(Func<IDatabase> database) : ICacheStore
         }
         var fields = (RedisResult[])response!;
         return new CacheData((byte[])fields![0]!, TimeSpan.FromMilliseconds((long)fields[1]));
+    }
+
+    public async Task<IReadOnlyList<string>> SearchAsync(CacheKeyPattern pattern, int limit, CancellationToken token)
+    {
+        var db = database();
+        token.ThrowIfCancellationRequested();
+        if (pattern.IsExact)
+        {
+            return await db.KeyExistsAsync(pattern.LiteralPrefix).WaitAsync(token)
+                ? [pattern.LiteralKey] : [];
+        }
+
+        // 只把转义后的字面前缀发给 MATCH。Redis 的 ? 按字节匹配，完整模式统一在客户端判断。
+        var match = pattern.LiteralPrefix.Replace("\\", "\\\\").Replace("*", "\\*").Replace("?", "\\?")
+            .Replace("[", "\\[").Replace("]", "\\]") + "*";
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        var servers = db.Multiplexer.GetServers();
+        if (servers.Any(s => s.ServerType == ServerType.Cluster))
+        {
+            // 集群仅支持数据库 0。各主节点的游标相互独立。
+            var primaries = servers.Where(s => s.ServerType == ServerType.Cluster && !s.IsReplica).ToArray();
+            if (primaries.Length == 0)
+            {
+                throw new InvalidOperationException("未发现可供缓存搜索的 Redis 集群主节点。");
+            }
+            foreach (var server in primaries)
+            {
+                await ScanAsync(server);
+                if (keys.Count == limit)
+                {
+                    break;
+                }
+            }
+        }
+        else
+        {
+            // 通过当前数据库发送命令，保留连接串中的 defaultDatabase。
+            await ScanAsync(null);
+        }
+        return [.. keys];
+
+        async Task ScanAsync(IServer? server)
+        {
+            var cursor = "0";
+            do
+            {
+                token.ThrowIfCancellationRequested();
+                object[] args = [cursor, "MATCH", match, "COUNT", 256];
+                var command = server is null
+                    ? db.ExecuteAsync("SCAN", args, CommandFlags.DemandMaster)
+                    : server.ExecuteAsync("SCAN", args);
+                var page = (RedisResult[])(await command.WaitAsync(token))!;
+                cursor = (string)page![0]!;
+                foreach (var result in (RedisResult[])page[1]!)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var bytes = (byte[])result!;
+                    if (Utf8.IsValid(bytes) && pattern.Match(Encoding.UTF8.GetString(bytes)) is { } key &&
+                        keys.Add(key) && keys.Count == limit)
+                    {
+                        return;
+                    }
+                }
+            }
+            while (cursor != "0");
+        }
     }
 
     public async Task WriteAsync(string key, byte[] bytes, CacheExpiration expiration, CancellationToken token)

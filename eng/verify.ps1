@@ -245,6 +245,7 @@ try {
     $rabbit = ![string]::IsNullOrWhiteSpace($env:ZSTACK_TEST_RABBITMQ_PORT)
     $cachePort = $env:ZSTACK_TEST_CACHE_REDIS_PORT
     $cacheLive = ![string]::IsNullOrWhiteSpace($cachePort)
+    $cacheCluster = ![string]::IsNullOrWhiteSpace($env:ZSTACK_TEST_CACHE_REDIS_CLUSTER_PORT)
     if ($cacheLive -and ($cachePort -notmatch '^[1-9][0-9]{0,4}$' -or [int]$cachePort -gt 65535)) {
         throw '请指定本机专用 Redis 的端口号。'
     }
@@ -385,12 +386,12 @@ try {
             -c Release --no-build --no-restore -o $cacheDemo
         $cacheApp = Join-Path $cacheDemo 'CacheDemo.dll'
         $output = Invoke-ZStackDotnet $cacheApp '--Cache:CacheType=Memory'
-        if ($output -notcontains 'CacheDemo | Memory loads=1 hit=1 removed=1') {
+        if ($output -notcontains 'CacheDemo | Memory loads=1 hit=1 search=1 removed=1') {
             throw "CacheDemo ($target) 内存缓存验证失败。"
         }
         if ($cacheLive) {
             $output = Invoke-ZStackDotnet $cacheApp '--Cache:CacheType=Redis' "--ConnectionStrings:Cache=127.0.0.1:$cachePort,defaultDatabase=11"
-            if ($output -notcontains 'CacheDemo | Redis loads=1 hit=1 removed=1') {
+            if ($output -notcontains 'CacheDemo | Redis loads=1 hit=1 search=1 removed=1') {
                 throw "CacheDemo ($target) Redis 缓存验证失败。"
             }
         }
@@ -462,9 +463,14 @@ try {
             if ([int]$counts.executed -lt 1 -or [int]$counts.passed -ne [int]$counts.total) {
                 throw "$name ($target) 存在未执行或未通过的测试。"
             }
-            if ($name -eq 'ZStack.Caching.Tests' -and $cacheLive) {
-                $cases = $report.TestRun.Results.UnitTestResult.testName -match 'BackendTests.*redis'
-                if (@($cases).Count -lt 4) { throw "$name ($target) 缺少通用缓存 Redis 联调用例。" }
+            if ($name -eq 'ZStack.Caching.Tests') {
+                $cases = $report.TestRun.Results.UnitTestResult.testName
+                if ($cacheLive -and @($cases -match 'BackendTests.*"redis"').Count -lt 6) {
+                    throw "$name ($target) 缺少通用缓存 Redis 联调用例。"
+                }
+                if ($cacheCluster -and @($cases -match 'BackendTests.Search.*"redis-cluster"').Count -lt 2) {
+                    throw "$name ($target) 缺少 Redis 集群搜索用例。"
+                }
             }
             if ($name -eq 'ZStack.Hangfire.IntegrationTests') {
                 foreach ($provider in 'REDIS', 'POSTGRES', 'SQLSERVER') {

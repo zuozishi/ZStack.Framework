@@ -6,6 +6,10 @@ public interface IZStackCache
     /// <summary>读取快照。命中时续滑动窗口，返回续期后的剩余时间。未命中与缓存的 null 可区分。</summary>
     Task<CacheResult<T>> GetAsync<T>(string key, CancellationToken cancellationToken = default);
 
+    /// <summary>在当前前缀内搜索业务键。区分大小写，* 匹配任意个字符，? 匹配一个 Unicode 标量。
+    /// 返回至多 limit 个不同的业务键，顺序不固定。搜索不读取值或延长滑动有效期。</summary>
+    Task<IReadOnlyList<string>> SearchKeysAsync(string pattern, int limit = 100, CancellationToken cancellationToken = default);
+
     /// <summary>覆盖条目并重新计时。未指定过期策略时使用宿主默认值。</summary>
     Task SetAsync<T>(string key, T value, CacheExpiration? expiration = null, CancellationToken cancellationToken = default);
 

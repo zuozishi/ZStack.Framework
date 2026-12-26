@@ -27,6 +27,8 @@ public sealed class CachingTests
         await cache.GetAsync<string>(key, ct);
         await cache.SetAsync(key, "private-value", cancellationToken: ct);
         await cache.GetAsync<string>(key, ct);
+        var keys = await cache.SearchKeysAsync("private-*", cancellationToken: ct);
+        Assert.Equal(key, Assert.Single(keys));
         await cache.RemoveAsync(key, ct);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             cache.GetOrCreateAsync<int>(key, _ => throw new InvalidOperationException("private-message"), cancellationToken: ct));
@@ -35,10 +37,11 @@ public sealed class CachingTests
         await host.StopAsync(ct);
 
         var spans = capture.Completed.Where(a => a.Source.Name == "ZStack.Caching").ToArray();
-        Assert.Equal(["miss", "ok", "hit", "ok", "error", "cancelled"],
+        Assert.Equal(["miss", "ok", "hit", "ok", "ok", "error", "cancelled"],
             spans.Select(a => a.GetTagItem("cache.result") as string));
-        Assert.Equal(ActivityStatusCode.Error, spans[4].Status);
-        Assert.Equal(ActivityStatusCode.Unset, spans[5].Status);
+        Assert.Equal("cache.search", spans[3].OperationName);
+        Assert.Equal(ActivityStatusCode.Error, spans[5].Status);
+        Assert.Equal(ActivityStatusCode.Unset, spans[6].Status);
         Assert.All(spans, span =>
         {
             Assert.Null(span.StatusDescription);
@@ -48,8 +51,9 @@ public sealed class CachingTests
             Assert.Equal(3, span.TagObjects.Count());
             Assert.DoesNotContain("private", string.Join(",", span.Tags));
         });
-        Assert.Equal(6, exporter.Counts["zstack.cache.operations"]);
-        Assert.Equal(6, exporter.Counts["zstack.cache.duration"]);
+        Assert.Contains("cache.operation=search", exporter.Tags);
+        Assert.Equal(7, exporter.Counts["zstack.cache.operations"]);
+        Assert.Equal(7, exporter.Counts["zstack.cache.duration"]);
         Assert.DoesNotContain("private", string.Join(",", exporter.Tags));
     }
 

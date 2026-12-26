@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -7,6 +6,7 @@ namespace ZStack.Caching;
 internal sealed class JsonCache(CacheSettings settings, ICacheStore store) : IZStackCache
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
+    private readonly string _prefix = settings.Prefix + ":";
     private readonly KeyLocks _locks = new();
 
     public Task<CacheResult<T>> GetAsync<T>(string key, CancellationToken cancellationToken = default) =>
@@ -14,6 +14,16 @@ internal sealed class JsonCache(CacheSettings settings, ICacheStore store) : IZS
         {
             var entry = await ReadAsync<T>(StorageKey(key), cancellationToken);
             return (entry, entry.Found ? "hit" : "miss");
+        });
+
+    public Task<IReadOnlyList<string>> SearchKeysAsync(string pattern, int limit = 100, CancellationToken cancellationToken = default) =>
+        CacheDiagnostics.ObserveAsync<IReadOnlyList<string>>(settings.Backend, "search", cancellationToken, async () =>
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(pattern);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+            Utf8.GetByteCount(pattern);
+            var keys = await store.SearchAsync(new CacheKeyPattern(_prefix, pattern), limit, cancellationToken);
+            return (keys, "ok");
         });
 
     public Task SetAsync<T>(string key, T value, CacheExpiration? expiration = null, CancellationToken cancellationToken = default) =>
@@ -59,8 +69,9 @@ internal sealed class JsonCache(CacheSettings settings, ICacheStore store) : IZS
     private string StorageKey(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        // 严格 UTF-8，避免两个非法代理项都被替换为相同的字符。业务键不出现在 Redis 键名中。
-        return $"zstack:cache:v1:{settings.Prefix}:{Convert.ToHexStringLower(SHA256.HashData(Utf8.GetBytes(key)))}";
+        // 拒绝无效代理项，避免不同输入在 Redis 编码后变成同一个键。
+        Utf8.GetByteCount(key);
+        return _prefix + key;
     }
 
     private async Task<CacheResult<T>> ReadAsync<T>(string name, CancellationToken token)

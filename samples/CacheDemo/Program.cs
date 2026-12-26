@@ -23,7 +23,8 @@ else
 
 using var host = builder.Build();
 var cache = host.Services.GetRequiredService<IZStackCache>();
-var key = $"product:{Guid.NewGuid():N}";
+var group = $"product:{Guid.NewGuid():N}";
+var key = $"{group}:42";
 var loads = 0;
 Task<Product> Load(CancellationToken token)
 {
@@ -37,13 +38,18 @@ var ct = timeout.Token;
 var first = await cache.GetOrCreateAsync(key, Load, cancellationToken: ct);
 var second = await cache.GetOrCreateAsync(key, Load, cancellationToken: ct);
 var hit = await cache.GetAsync<Product>(key, ct);
-await cache.RemoveAsync(key, ct);
+var keys = await cache.SearchKeysAsync($"{group}:*", limit: 10, cancellationToken: ct);
+if (keys.Count != 1 || keys[0] != key)
+{
+    return 1;
+}
+await cache.RemoveAsync(keys[0], ct);
 var removed = await cache.GetAsync<Product>(key, ct);
 if (loads != 1 || !hit.Found || first != second || hit.Value != first || hit.TimeToLive is null || removed.Found)
 {
     return 1;
 }
-Console.WriteLine($"CacheDemo | {(redis ? "Redis" : "Memory")} loads={loads} hit=1 removed=1");
+Console.WriteLine($"CacheDemo | {(redis ? "Redis" : "Memory")} loads={loads} hit=1 search={keys.Count} removed=1");
 return 0;
 
 internal sealed record Product(int Id, string Name);

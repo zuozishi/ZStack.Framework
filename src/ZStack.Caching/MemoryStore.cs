@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Primitives;
 
 namespace ZStack.Caching;
 
@@ -11,16 +12,28 @@ internal sealed class MemoryStore : ICacheStore, IDisposable
     public Task<CacheData?> ReadAsync(string key, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        CacheData? result = null;
-        if (_cache.TryGetValue<Entry>(key, out var entry) && entry is not null)
+        _cache.TryGetValue<Entry>(key, out var entry);
+        return Task.FromResult(entry?.Read());
+    }
+
+    public Task<IReadOnlyList<string>> SearchAsync(CacheKeyPattern pattern, int limit, CancellationToken token)
+    {
+        var keys = new List<string>();
+        IEnumerable<object> candidates = pattern.IsExact ? [pattern.LiteralPrefix] : _cache.Keys;
+        foreach (string name in candidates)
         {
-            var ttl = entry.Deadline - DateTimeOffset.UtcNow;
-            if (ttl > TimeSpan.Zero)
+            token.ThrowIfCancellationRequested();
+            // Keys 可能包含尚未清理的过期项。只检查有效性，不调用 Entry.Read 续期。
+            if (pattern.Match(name) is { } key && _cache.TryGetValue(name, out _))
             {
-                result = new CacheData(entry.Bytes, entry.Sliding is { } idle && idle < ttl ? idle : ttl);
+                keys.Add(key);
+                if (keys.Count == limit)
+                {
+                    break;
+                }
             }
         }
-        return Task.FromResult(result);
+        return Task.FromResult<IReadOnlyList<string>>(keys);
     }
 
     public Task WriteAsync(string key, byte[] bytes, CacheExpiration expiration, CancellationToken token)
@@ -31,13 +44,13 @@ internal sealed class MemoryStore : ICacheStore, IDisposable
         {
             throw new ArgumentException("单个缓存条目超过内存缓存容量。");
         }
-        var entry = new Entry(bytes, DateTimeOffset.UtcNow + expiration.Lifetime, expiration.Sliding);
-        _cache.Set(key, entry, new MemoryCacheEntryOptions
+        var entry = new Entry(bytes, DateTimeOffset.UtcNow, expiration);
+        var options = new MemoryCacheEntryOptions { AbsoluteExpiration = entry.Deadline, Size = size };
+        if (expiration.Sliding is not null)
         {
-            AbsoluteExpiration = entry.Deadline,
-            SlidingExpiration = entry.Sliding,
-            Size = size
-        });
+            options.AddExpirationToken(entry);
+        }
+        _cache.Set(key, entry, options);
         return Task.CompletedTask;
     }
 
@@ -50,5 +63,39 @@ internal sealed class MemoryStore : ICacheStore, IDisposable
 
     public void Dispose() => _cache.Dispose();
 
-    private sealed record Entry(byte[] Bytes, DateTimeOffset Deadline, TimeSpan? Sliding);
+    // MemoryCache 的原生滑动策略会被 TryGetValue 续期。使用被动过期令牌让扫描只检查时间，
+    // 由真正的读取推进空闲时限，过期淘汰仍由 MemoryCache 负责。
+    private sealed class Entry(byte[] bytes, DateTimeOffset created, CacheExpiration expiration) : IChangeToken
+    {
+        public DateTimeOffset Deadline { get; } = created + expiration.Lifetime;
+        private long _idleDeadline = (created + (expiration.Sliding ?? expiration.Lifetime)).UtcTicks;
+
+        public bool ActiveChangeCallbacks => false;
+        public IDisposable RegisterChangeCallback(Action<object?> callback, object? state) => default(CancellationTokenRegistration);
+        public bool HasChanged => DateTimeOffset.UtcNow.UtcTicks >= Volatile.Read(ref _idleDeadline);
+
+        public CacheData? Read()
+        {
+            if (expiration.Sliding is not { } idle)
+            {
+                var remaining = Deadline - DateTimeOffset.UtcNow;
+                return remaining > TimeSpan.Zero ? new CacheData(bytes, remaining) : null;
+            }
+            lock (this)
+            {
+                var now = DateTimeOffset.UtcNow;
+                if (now >= Deadline || now.UtcTicks >= _idleDeadline)
+                {
+                    return null;
+                }
+                var ttl = Deadline - now;
+                if (idle < ttl)
+                {
+                    ttl = idle;
+                }
+                Volatile.Write(ref _idleDeadline, (now + ttl).UtcTicks);
+                return new CacheData(bytes, ttl);
+            }
+        }
+    }
 }

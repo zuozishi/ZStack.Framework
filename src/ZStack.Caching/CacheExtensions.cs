@@ -28,6 +28,7 @@ public static class CacheExtensions
 internal interface ICacheStore
 {
     Task<CacheData?> ReadAsync(string key, CancellationToken token);
+    Task<IReadOnlyList<string>> SearchAsync(CacheKeyPattern pattern, int limit, CancellationToken token);
     Task WriteAsync(string key, byte[] bytes, CacheExpiration expiration, CancellationToken token);
     Task RemoveAsync(string key, CancellationToken token);
 }

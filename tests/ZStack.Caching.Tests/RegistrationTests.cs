@@ -72,6 +72,22 @@ public sealed class RegistrationTests
     }
 
     [Fact]
+    public async Task InvalidSearchAndCancellationFailBeforeConnecting()
+    {
+        using var provider = new ServiceCollection().AddZStackRedisCache(Section("Prefix", "app")).BuildServiceProvider();
+        var cache = provider.GetRequiredService<IZStackCache>();
+        var ct = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => cache.SearchKeysAsync("", cancellationToken: ct));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => cache.SearchKeysAsync(" ", cancellationToken: ct));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => cache.SearchKeysAsync("\ud800", cancellationToken: ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => cache.SearchKeysAsync("*", 0, ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => cache.SearchKeysAsync("*", -1, ct));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            cache.SearchKeysAsync("*", cancellationToken: new CancellationToken(true)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => cache.SearchKeysAsync("*", cancellationToken: ct));
+    }
+
+    [Fact]
     public async Task MissingSharedConnectionIsAnError()
     {
         using var provider = new ServiceCollection().AddZStackRedisCache(Section("Prefix", "app")).BuildServiceProvider();
