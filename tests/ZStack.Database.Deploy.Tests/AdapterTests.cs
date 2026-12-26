@@ -1,11 +1,44 @@
 using System.Data;
 using System.Globalization;
+using Microsoft.Extensions.Caching.Memory;
+using SugarDbType = SqlSugar.DbType;
 
 namespace ZStack.Database.Deploy.Tests;
 
 public sealed class AdapterTests
 {
+    [Fact]
+    public void KingbaseDateColumnsUseTheSameTypeForCreationAndAddition()
+    {
+        using var catalogCache = new MemoryCache(new MemoryCacheOptions());
+        using var catalog = ModelCatalog.CreateClient(SugarDbType.Kdbndp, false, catalogCache);
+        var original = catalog.EntityMaintenance.GetEntityInfo<CatalogScalars>().Columns.Single(c => c.DbColumnName == "stamp");
+        Assert.Equal("timestamp without time zone", ModelSql.AdditionType(SugarDbType.Kdbndp, original, 2));
+
+        using var executionCache = new MemoryCache(new MemoryCacheOptions());
+        using var execution = ModelCatalog.CreateClient(SugarDbType.Kdbndp, false, executionCache);
+        KingbaseAdapter.ConfigureCodeFirst(execution);
+        var created = execution.EntityMaintenance.GetEntityInfo<CatalogScalars>().Columns.Single(c => c.DbColumnName == "stamp");
+        Assert.Equal("timestamp without time zone", created.DataType);
+        Assert.True(string.IsNullOrEmpty(original.DataType));
+    }
+
     [Theory]
+    [InlineData("pg")]
+    [InlineData("oracle")]
+    [InlineData("sqlserver")]
+    public void KingbaseAcceptsVerifiedServerModes(string mode) => KingbaseAdapter.ValidateMode(mode);
+
+    [Theory]
+    [InlineData("mysql")]
+    [InlineData("")]
+    [InlineData("other")]
+    public void KingbaseRejectsUnverifiedServerModes(string mode) =>
+        Assert.Throws<InputError>(() => KingbaseAdapter.ValidateMode(mode));
+
+    [Theory]
+    [InlineData("Kdbndp", "Host=localhost;Database=demo;Search Path=dbo", "KdbndpConnection", true)]
+    [InlineData("Kdbndp", "Host=localhost;Database=demo;Username=test", "KdbndpConnection", true)]
     [InlineData("PostgreSQL", "Host=localhost;Database=demo;Username=test", "NpgsqlConnection", true)]
     [InlineData("SqlServer", "Server=localhost;Initial Catalog=demo;Integrated Security=true", "SqlConnection", true)]
     [InlineData("MySql", "Server=localhost;Database=demo;User ID=test", "MySqlConnection", false)]
@@ -64,6 +97,9 @@ public sealed class AdapterTests
 
     [Theory]
     [InlineData("PostgreSQL", "Host=localhost;Database=demo;Search Path=other")]
+    [InlineData("Kdbndp", "Host=localhost;Database=demo;Search Path=dbo,public")]
+    [InlineData("Kdbndp", "Host=localhost")]
+    [InlineData("Kdbndp", "Host=localhost;Database=demo;Search Path=other")]
     [InlineData("PostgreSQL", "Host=localhost")]
     [InlineData("SqlServer", "Server=localhost")]
     [InlineData("MySql", "Server=localhost")]
@@ -91,9 +127,12 @@ public sealed class AdapterTests
     {
         using var db = new DeploymentFixture();
         db.Write("a.sql", sql);
-        db.ConfigureSource(new[] { new { Version = 1, Script = "a.sql" } },
-            "Host=localhost;Database=demo", type: "PostgreSQL");
-        db.Invoke(2, "plan");
+        foreach (var type in new[] { "PostgreSQL", "Kdbndp" })
+        {
+            db.ConfigureSource(new[] { new { Version = 1, Script = "a.sql" } },
+                "Host=localhost;Database=demo", type: type);
+            db.Invoke(2, "plan");
+        }
     }
 
     [Fact]

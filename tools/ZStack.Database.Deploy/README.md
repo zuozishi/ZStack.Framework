@@ -8,11 +8,18 @@
 |---|---|---|---|
 | `Sqlite` | 普通文件 | 在内存副本执行并验证提交 | 先取得写锁，整批事务。新文件需要 `--create` |
 | `PostgreSQL` | 已有库的 `public` 架构 | 只读核对版本 | 事务级 advisory lock，整批事务 |
+| `Kdbndp` | KingbaseES PG、Oracle、SQL Server 兼容模式，已有库 | 只读核对版本 | 事务级 advisory lock，整批事务 |
 | `SqlServer` | 已有库，使用默认架构为 `dbo` 的用户 | 只读核对版本 | 事务级 `sp_getapplock`，整批事务 |
 | `MySql` | 已有库，使用 MySqlConnector | 只读核对版本 | `GET_LOCK` 会话锁，逐版本登记未完成状态 |
 | `Oracle` | 当前用户的既有架构，需有 `DBMS_LOCK` 执行权限 | 只读核对版本 | `DBMS_LOCK.REQUEST` 会话锁，逐版本登记未完成状态 |
 
 `status` 只检查历史和版本指纹。服务端 `plan` 的 `listed` 表示待执行，**不会执行 SQL、校验脚本语法或尝试建表**。在隔离副本演练后再部署。SQLite 的 `planned` 表示已在内存试跑，全库快照需足够内存。实际部署会在锁内重新检查历史，预览不保留锁。
+
+金仓使用内置的 `SqlSugarCore.Kdbndp` 驱动。将 `DbType` 设为 `Kdbndp`，连接串明确指定 `Host`、`Port`（通常为 54321）和 `Database`，通过 `--connection-env` 传入凭据。实体映射保留标识符大小写，建议显式映射小写表名和列名，方便与未加引号的 SQL 混用。
+
+部署前根据服务端的 `database_mode` 和当前架构进行检查。PG、Oracle 模式使用默认的 `public`。SQL Server 模式请使用 V9R4 并显式设置 `Search Path=dbo`。V9R1 SQL Server 模式缺少驱动所需的 `sys.bigint`，工具会在迁移前拒绝该连接。每个架构独立记录迁移历史，请保持应用和部署连接的目标架构一致。
+
+金仓的三种模式均使用事务式部署。手写 SQL 应符合目标库的实际方言。SQL Server 模式下请用 `timestamp without time zone` 存储日期时间，单独的 `timestamp` 表示行版本。CodeFirst 和 AddColumns 已为默认的 `DateTime` 映射处理此差异。
 
 ## 运行仓库示例
 
@@ -134,7 +141,7 @@ dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- apply --config $
 
 - `AddColumns` 只处理清单中已由 `CodeFirst` 声明的同名表。旧列的名称、类型、长度、可空性和映射属性必须保持一致，表属性也必须保留。每个实体至少增加一列，要求显式可空，不带主键、自增、默认值、索引、备注或自定义类型。工具只生成逐列的 `ALTER TABLE … ADD … NULL`。非空约束、改名、删列、修改类型和索引等操作请使用经审核的 `Script`。
 - `AddColumns` 与 `Seed` 写入前都核对实际表的列集合、主键、可空性和兼容类型。加列完成后再次核对。手工改表或 SQL 变更可能使后续实体版本无法通过检查。该检查不能识别所有精度、排序规则、索引、默认值或约束差异。服务端在 `apply` 时检查实际结构。Oracle 从当前用户的 `USER_TAB_COLUMNS` 和约束视图读取原生类型、字符长度及主键。
-- 普通标量支持 `string`、`short`、`int`、`long`、`decimal`、`bool` 和 `DateTime`。新增字符串需指定 1 至 2000 的长度，`decimal` 精度限 1 至 28，小数位数不能超过精度。新增 `Guid` 仅适用于 SQLite、PostgreSQL 和 SQL Server。特殊类型、转换和驱动特有映射请使用 SQL。
+- 普通标量支持 `string`、`short`、`int`、`long`、`decimal`、`bool` 和 `DateTime`。新增字符串需指定 1 至 2000 的长度，`decimal` 精度限 1 至 28，小数位数不能超过精度。新增 `Guid` 仅适用于 SQLite、PostgreSQL、KingbaseES 和 SQL Server。特殊类型、转换和驱动特有映射请使用 SQL。
 - `Rows` 必须非空，提供完整行和显式主键，支持联合主键。禁止重复键、自增、序列和自定义列类型。缺失的主键行整行插入。已有行默认 `InsertOnly` 跳过。`Upsert` 必须明确列出允许更新的非主键**数据库列名**，大小写与映射一致。只在这些值有差异时执行更新，可空列的 `null` 表示写入 `NULL`。不会删除其他行。
 - 所有命令读取清单时都会执行 `Rows` 和实体属性的取值代码，包括 `status`、`plan` 及目标版本以后的条目。让取值保持固定且无副作用，避免时间、随机数、外部服务和机密。种子逐行按主键查询并绑定参数，适用于少量基础数据。部署锁只协调部署工具，应用并发写入需要另行管控。
 
@@ -142,7 +149,7 @@ dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- apply --config $
 
 1. 核对实际库和备份，优先在副本演练。接管已有表时用符合现状的 SQL 作为起始版本，工具不推断历史。所有脚本须由部署方审核。禁止手动提交、切库或改写迁移历史。服务端会保守拦截部分关键字，注释和字符串也可能触发，不能替代数据库权限隔离。
 2. `--to` 指定清单内的目标版本，默认最新。`--timeout` 是等待部署锁的秒数，默认 5，范围 1 至 3600。SQLite 同时启用外键和脚本授权检查，禁止附加数据库、加载扩展、临时表、虚拟表以及除 `quick_check` 之外的 PRAGMA。触发器与视图定义中不能包含历史表保留名。
-3. SQLite、PostgreSQL、SQL Server 把可参与事务的操作与历史一同提交。失败时整批回滚。仅使用能参加当前事务的 DDL。序列、外部调用和其他事务外副作用需要单独处理。
+3. SQLite、PostgreSQL、KingbaseES、SQL Server 把可参与事务的操作与历史一同提交。失败时整批回滚。仅使用能参加当前事务的 DDL。序列、外部调用和其他事务外副作用需要单独处理。
 4. [MySQL](https://dev.mysql.com/doc/refman/8.4/en/implicit-commit.html) 和 [Oracle](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/Types-of-SQL-Statements.html) 的 DDL 可能隐式提交。`apply` 必须加 `--allow-non-transactional`。每版本先提交 `applied_utc IS NULL` 的记录，成功后填入时间。失败或中断可能已产生部分变更，后续命令遇到未完成记录返回 3。先停止其他写入并核对实际对象及数据，按备份流程恢复到部署前一致状态，再重试。禁止直接清空历史或盲目重放脚本。
 5. `__zstack_migrations` 保存版本、来源、步骤名称、SHA-256 校验值和 UTC 时间。SQLite 旧版 SQL 校验值保持兼容。SQL 指纹覆盖版本、相对路径、后缀顺序和统一换行后的内容。原有 CodeFirst 指纹保持兼容，覆盖版本、驱动、下划线规则、类型名和映射。加列版本还记录操作类型，种子版本包含来源、策略、更新列及按声明顺序读取的所有行。校验失败时恢复当时的清单、脚本和模型。历史核验不能发现所有手工改表。禁止降级，已提交的修正使用新的前向版本。
 

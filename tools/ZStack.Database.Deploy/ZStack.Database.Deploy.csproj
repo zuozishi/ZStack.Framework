@@ -15,6 +15,7 @@
     <Compile Include="../../src/ZStack.SqlSugar/EntityMapping.cs" Link="Mapping/EntityMapping.cs" />
     <Compile Include="../../src/ZStack.SqlSugar/SqlSugarCache.cs" Link="Mapping/SqlSugarCache.cs" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="SqlSugarCore.Kdbndp" />
     <PackageReference Include="Npgsql" />
     <!-- 覆盖 Oracle 驱动传递引用的旧版 Pkcs。 -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" />

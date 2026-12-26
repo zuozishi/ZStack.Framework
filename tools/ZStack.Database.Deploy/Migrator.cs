@@ -22,11 +22,12 @@ internal static class DatabaseAdapters
             IDatabaseAdapter adapter = type?.ToUpperInvariant() switch
             {
                 "SQLITE" => SqliteAdapter.Create(connection, directory, request),
+                "KDBNDP" => new KingbaseAdapter(connection),
                 "POSTGRESQL" => new PostgresAdapter(connection),
                 "SQLSERVER" => new SqlServerAdapter(connection),
                 "MYSQL" => new MySqlAdapter(connection),
                 "ORACLE" => new OracleAdapter(connection),
-                _ => throw new InputError("DbType 仅支持 Sqlite、PostgreSQL、SqlServer、MySql 或 Oracle。")
+                _ => throw new InputError("DbType 仅支持 Sqlite、PostgreSQL、Kdbndp、SqlServer、MySql 或 Oracle。")
             };
             if (request.Create && adapter.Type != DbType.Sqlite)
             {

@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Microsoft.Extensions.Caching.Memory;
+using SqlSugar;
 
 namespace ZStack.Database.Deploy;
 
@@ -11,6 +12,10 @@ internal static class CodeFirstRunner
         var first = step.Models[0];
         using var cache = new MemoryCache(new MemoryCacheOptions());
         using var client = ModelCatalog.CreateClient(first.Provider, first.Underline, cache);
+        if (first.Provider == DbType.Kdbndp)
+        {
+            KingbaseAdapter.ConfigureCodeFirst(client);
+        }
         var ado = client.Ado;
         try
         {

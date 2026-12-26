@@ -18,6 +18,7 @@ internal abstract class ServerAdapter : IDatabaseAdapter
     protected abstract string CreateSql { get; }
     protected abstract void AcquireLock(DbConnection db, DbTransaction? tx, int timeout, CancellationToken token);
 
+    protected virtual void ValidateSession(DbConnection db) { }
     protected virtual string Parameter => "@";
     protected virtual string Prepare(string sql) => sql;
 
@@ -27,6 +28,7 @@ internal abstract class ServerAdapter : IDatabaseAdapter
         var apply = request.Command == "apply";
         using var db = OpenConnection();
         db.Open();
+        ValidateSession(db);
         using var tx = apply && Atomic ? db.BeginTransaction() : null;
         try
         {
@@ -88,7 +90,7 @@ internal abstract class ServerAdapter : IDatabaseAdapter
 
         foreach (var sql in step.Statements())
         {
-            if (Reserved.IsMatch(sql) || (Type == DbType.PostgreSQL && PostgresControl.IsMatch(sql)))
+            if (Reserved.IsMatch(sql) || (this is PostgresCompatibleAdapter && PostgresControl.IsMatch(sql)))
             {
                 throw new InputError($"版本 {step.Version} 包含保留的事务、切库、客户端批处理或部署管理指令。");
             }

@@ -59,7 +59,7 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
                 !($sql -and $_ -match $sqlPackages) -and
                 !($messaging -and $_ -match '^(EasyNetQ|RabbitMQ\.Client)/') -and
                 !($redis -and $_ -match '^(StackExchange\.Redis|Pipelines\.Sockets\.Unofficial)/') -and
-                !($deploy -and $_ -match '^(Npgsql|MySqlConnector|Oracle\.ManagedDataAccess\.Core)/') -and
+                !($deploy -and $_ -match '^(Npgsql|SqlSugarCore\.Kdbndp|MySqlConnector|Oracle\.ManagedDataAccess\.Core)/') -and
                 !($name -eq 'ZStack.Database.Deploy.Tests' -and $_ -like 'ZStack.Database.Deploy/*')
         }
         $sqlite = @($dependencies.Keys | Where-Object { $_ -like 'Microsoft.Data.Sqlite/*' }).Count -gt 0
@@ -97,7 +97,7 @@ function Test-ZStackDeployment($packages, $build, $version, $targets) {
         if (!$archive.GetEntry('README.md')) { throw "$tool 缺少 README.md" }
         foreach ($target in $targets) {
             foreach ($file in 'DotnetToolSettings.xml', "$tool.dll", 'Microsoft.Data.Sqlite.dll', 'SqlSugar.dll',
-                'Microsoft.Data.SqlClient.dll', 'Npgsql.dll', 'MySqlConnector.dll', 'Oracle.ManagedDataAccess.dll') {
+                'Microsoft.Data.SqlClient.dll', 'Npgsql.dll', 'Kdbndp.dll', 'MySqlConnector.dll', 'Oracle.ManagedDataAccess.dll') {
                 $entry = "tools/$target/any/$file"
                 if (!$archive.GetEntry($entry)) { throw "$tool 缺少 $entry" }
             }

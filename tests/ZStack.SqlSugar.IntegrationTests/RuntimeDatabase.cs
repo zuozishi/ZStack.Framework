@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Net;
 using System.Text.RegularExpressions;
+using Kdbndp;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -130,6 +131,18 @@ public sealed class RuntimeDatabase : IAsyncLifetime
         {
             switch (engine)
             {
+                case "Kdbndp":
+                    var kes = new KdbndpConnectionStringBuilder(input) { Pooling = false };
+                    if (string.IsNullOrWhiteSpace(kes.SearchPath))
+                    {
+                        kes.SearchPath = "public";
+                    }
+                    if (kes.SearchPath is not ("public" or "dbo"))
+                    {
+                        throw new InvalidOperationException("金仓联调仅支持 public 或 dbo 架构。");
+                    }
+                    return new(ValidateName(kes.Database), kes.ConnectionString,
+                        () => new KdbndpConnection(kes.ConnectionString), "bigint", "timestamp without time zone");
                 case "PostgreSQL":
                     var pg = new NpgsqlConnectionStringBuilder(input) { Pooling = false, SearchPath = "public" };
                     return new(ValidateName(pg.Database), pg.ConnectionString,

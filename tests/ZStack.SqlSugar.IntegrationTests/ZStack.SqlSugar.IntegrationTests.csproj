@@ -5,6 +5,7 @@
     <ProjectReference Include="../../src/ZStack.Ids.Redis/ZStack.Ids.Redis.csproj" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="SqlSugarCore.Kdbndp" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="MySqlConnector" />

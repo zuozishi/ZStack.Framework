@@ -220,10 +220,11 @@ internal sealed class ModelCatalog(Request request, DbType provider, bool underl
             ConnectionString = type switch
             {
                 DbType.Sqlite => "Data Source=:memory:",
-                DbType.PostgreSQL => "Host=metadata.invalid",
+                DbType.PostgreSQL or DbType.Kdbndp => "Host=metadata.invalid",
                 DbType.MySql => "Server=metadata.invalid",
                 _ => "Data Source=metadata.invalid"
             },
+            MoreSettings = EntityMapping.MoreSettings(type),
             InitKeyType = InitKeyType.Attribute,
             IsAutoCloseConnection = false,
             ConfigureExternalServices = services

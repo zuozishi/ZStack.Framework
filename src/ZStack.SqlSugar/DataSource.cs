@@ -41,6 +41,7 @@ internal sealed class DataSource(SourceSettings settings, ILoggerFactory? logger
             DbType = settings.Type,
             ConnectionString = settings.ConnectionString,
             IsAutoCloseConnection = settings.AutoClose,
+            MoreSettings = EntityMapping.MoreSettings(settings.Type),
             InitKeyType = InitKeyType.Attribute,
             ConfigureExternalServices = external
         });

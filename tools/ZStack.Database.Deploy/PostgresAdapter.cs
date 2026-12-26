@@ -5,7 +5,7 @@ using SqlSugar;
 
 namespace ZStack.Database.Deploy;
 
-internal sealed class PostgresAdapter : ServerAdapter
+internal sealed class PostgresAdapter : PostgresCompatibleAdapter
 {
     private readonly NpgsqlConnectionStringBuilder _settings;
 
@@ -22,11 +22,15 @@ internal sealed class PostgresAdapter : ServerAdapter
     }
 
     public override DbType Type => DbType.PostgreSQL;
-    public override bool Atomic => true;
     internal override DbConnection OpenConnection() => new NpgsqlConnection(_settings.ConnectionString);
+}
 
-    protected override string HistoryName => "public.__zstack_migrations";
-    protected override string ExistsSql => "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='__zstack_migrations'";
+internal abstract class PostgresCompatibleAdapter : ServerAdapter
+{
+    public override bool Atomic => true;
+    protected virtual string Schema => "public";
+    protected override string HistoryName => $"{Schema}.__zstack_migrations";
+    protected override string ExistsSql => $"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='{Schema}' AND table_name='__zstack_migrations'";
     protected override string CreateSql => $"""
         CREATE TABLE {HistoryName} (
             migration_version bigint PRIMARY KEY, source_id text NOT NULL,

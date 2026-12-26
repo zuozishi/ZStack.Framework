@@ -66,12 +66,13 @@ internal sealed class ModelSql(DbConnection db, DbTransaction? tx, DbType provid
             },
             ParameterKind.DateTime => type switch
             {
+                DbType.Kdbndp => KingbaseAdapter.Timestamp,
                 DbType.Oracle or DbType.PostgreSQL => "timestamp",
                 DbType.SqlServer => "datetime2",
                 _ => "datetime"
             },
             ParameterKind.Guid when type == DbType.SqlServer => "uniqueidentifier",
-            ParameterKind.Guid when type == DbType.PostgreSQL => "uuid",
+            ParameterKind.Guid when type is DbType.PostgreSQL or DbType.Kdbndp => "uuid",
             ParameterKind.Guid when type == DbType.Sqlite => "text",
             _ => throw new InputError($"版本 {version} 的新增列类型、长度或精度不受支持，请使用 SQL 版本。")
         };

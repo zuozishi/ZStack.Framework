@@ -2,7 +2,7 @@
 # 仅在显式提供的独立空测试库中运行。不创建或清理服务端数据库。
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('PostgreSQL', 'SqlServer', 'MySql', 'Oracle')]
+    [ValidateSet('PostgreSQL', 'Kdbndp', 'SqlServer', 'MySql', 'Oracle')]
     [string]$Provider,
     [ValidateSet('net10.0', 'net11.0')]
     [string]$Framework = 'net10.0'

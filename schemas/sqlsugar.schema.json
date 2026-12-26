@@ -29,7 +29,7 @@
                 "type": "string",
                 "minLength": 1,
                 "description": "SqlSugar.DbType 枚举名称，由应用提供驱动。",
-                "examples": ["Sqlite", "MySql", "PostgreSQL", "SqlServer"]
+                "examples": ["Sqlite", "MySql", "PostgreSQL", "Kdbndp", "SqlServer"]
               },
               "ConnectionString": { "type": "string", "pattern": "\\S" },
               "IsAutoCloseConnection": { "type": "boolean", "default": true },

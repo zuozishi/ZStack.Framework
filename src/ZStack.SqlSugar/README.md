@@ -2,6 +2,12 @@
 
 在通用宿主、Worker 或 ASP.NET Core 应用中显式注册 SqlSugar。支持 .NET 10 和 .NET 11。应用选择实际使用的数据库驱动。以 SQLite 为例，安装 `ZStack.SqlSugar` 和对应目标框架的 `Microsoft.Data.Sqlite`。
 
+## 金仓 KingbaseES
+
+PG、Oracle、SQL Server 兼容模式统一使用金仓原生连接。宿主引用 `SqlSugarCore.Kdbndp` 9.3.8.413，将下例的 `DbType` 改为 `Kdbndp`，并通过机密配置提供连接串，例如 `Host=127.0.0.1;Port=54321;Database=orders;Username=app;Search Path=public`。框架保留映射的表名和列名大小写。对于用未加引号的 SQL 创建的小写对象，请显式映射小写名称或启用下划线映射。
+
+PG 和 Oracle 兼容模式已在 V9R1 的 `public` 架构验证。SQL Server 兼容模式使用 V9R4，将连接串中的架构改为 `Search Path=dbo`。V9R1 SQL Server 模式缺少当前驱动绑定整数等参数所需的类型。SQL Server 模式中 `timestamp` 表示行版本，手写日期列使用 `timestamp without time zone`。Oracle 模式需注意空字符串可能被数据库视为 NULL。
+
 ## 启用数据访问
 
 在 `appsettings.json` 中配置一个数据源。文件库必须已经存在。生产连接字符串通过部署环境提供。

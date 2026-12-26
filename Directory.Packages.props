@@ -25,6 +25,7 @@
     <PackageVersion Include="SqlSugarCoreNoDrive" Version="5.1.4.222" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="5.2.2" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="$(ExtensionsVersion)" />
+    <PackageVersion Include="SqlSugarCore.Kdbndp" Version="9.3.8.413" />
     <PackageVersion Include="Npgsql" Version="10.0.3" />
     <PackageVersion Include="MySqlConnector" Version="2.6.2" />
     <PackageVersion Include="Oracle.ManagedDataAccess.Core" Version="23.26.400" />

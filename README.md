@@ -121,7 +121,7 @@ dotnet run --project samples/SqlSugarDemo -f net11.0
 
 ## 数据库部署工具
 
-[`zstack-db`](tools/ZStack.Database.Deploy/README.md) 由部署流程单独运行。提供 SQLite、PostgreSQL、SQL Server、MySQL 和 Oracle 适配器，读取 [`DbConnection`](schemas/sqlsugar.schema.json) 及 [`DatabaseDeployment`](schemas/database-deployment.schema.json)，每次按 `ConfigId` 选择一个库。应用启动不会执行迁移。
+[`zstack-db`](tools/ZStack.Database.Deploy/README.md) 由部署流程单独运行。提供 SQLite、PostgreSQL、KingbaseES（PG、Oracle、SQL Server 兼容模式）、SQL Server、MySQL 和 Oracle 适配器，读取 [`DbConnection`](schemas/sqlsugar.schema.json) 及 [`DatabaseDeployment`](schemas/database-deployment.schema.json)，每次按 `ConfigId` 选择一个库。应用启动不会执行迁移。
 
 在仓库根目录预览[示例清单](samples/DatabaseDeployment/deploy.json)。这两条命令只在内存中试跑，不会创建示例库。
 
@@ -156,7 +156,13 @@ dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config sa
 pwsh -NoProfile -File ./eng/verify-runtime.ps1 -Provider PostgreSQL -Framework net10.0 -WithDeployment
 ```
 
-`-Provider` 还可选 `SqlServer`、`MySql` 或 `Oracle`，`-Framework` 还可选 `net11.0`。联调报告位于 `artifacts/server-tests`。
+`-Provider` 还可选 `Kdbndp`（金仓）、`SqlServer`、`MySql` 或 `Oracle`，`-Framework` 还可选 `net11.0`。联调报告位于 `artifacts/server-tests`。
+
+金仓统一使用 `-Provider Kdbndp`。可加 `-KingbaseMode pg`、`oracle` 或 `sqlserver` 核对预期模式。脚本在写入前读取主库与租户库的 `database_mode`，两者必须一致。PG、Oracle 模式使用 `Search Path=public`。V9R4 SQL Server 模式的两条连接串均指定 `Search Path=dbo`。例如在准备好对应的两套空库连接后运行以下命令。
+
+```powershell
+pwsh -NoProfile -File ./eng/verify-runtime.ps1 -Provider Kdbndp -KingbaseMode sqlserver -Framework net11.0 -WithDeployment
+```
 
 ## 设计和迁移
 

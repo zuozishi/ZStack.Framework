@@ -6,6 +6,10 @@ namespace ZStack.SqlSugar;
 // 运行客户端和部署工具共享相同的下划线映射约定。
 internal static class EntityMapping
 {
+    // 金仓驱动默认转成大写。保留显式映射，使运行时和部署 SQL 使用相同的标识符。
+    public static ConnMoreSettings? MoreSettings(DbType type) =>
+        type == DbType.Kdbndp ? new ConnMoreSettings { IsAutoToUpper = false } : null;
+
     public static void UseUnderLine(ConfigureExternalServices external)
     {
         external.EntityNameService = MapTable;
