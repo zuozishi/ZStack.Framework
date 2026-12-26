@@ -105,6 +105,12 @@ internal sealed class DotnetCli(string root)
         start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         start.Environment["DOTNET_ENVIRONMENT"] = "Production";
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
+        foreach (var key in start.Environment.Keys.Where(key =>
+            key.StartsWith("OTEL_", StringComparison.OrdinalIgnoreCase) ||
+            key.StartsWith("OpenTelemetry__", StringComparison.OrdinalIgnoreCase)).ToArray())
+        {
+            start.Environment.Remove(key);
+        }
         start.Environment.Remove("Import__BatchSize");
         start.Environment.Remove("Orders__DefaultStatus");
         start.Environment.Remove("ConnectionStrings__Jobs");

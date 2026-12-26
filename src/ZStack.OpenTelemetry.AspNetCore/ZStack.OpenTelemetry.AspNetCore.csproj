@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>为 ZStack.OpenTelemetry 启用 ASP.NET Core 入站请求指标和追踪。</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ZStack.OpenTelemetry/ZStack.OpenTelemetry.csproj" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

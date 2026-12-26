@@ -47,10 +47,12 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         $jobPostgres = $name -eq 'ZStack.Hangfire.PostgreSql' -or 'ZStack.Hangfire.PostgreSql' -in $expected
         $jobRedis = $name -eq 'ZStack.Hangfire.Redis' -or 'ZStack.Hangfire.Redis' -in $expected
         $jobSerilog = $name -eq 'ZStack.Hangfire.Serilog' -or 'ZStack.Hangfire.Serilog' -in $expected
-        $memory = $name -in 'HangfireDemo', 'ZStack.Hangfire.Tests', 'ZStack.Hangfire.AspNetCore.Tests', 'ZStack.Hangfire.IntegrationTests'
+        $memory = $name -in 'ZStack.OpenTelemetry.Tests', 'HangfireDemo', 'ZStack.Hangfire.Tests', 'ZStack.Hangfire.AspNetCore.Tests', 'ZStack.Hangfire.IntegrationTests'
         $qtRedis = $name -eq 'ZStack.QingTui.Redis' -or 'ZStack.QingTui.Redis' -in $expected
         $qtWeb = $name -eq 'ZStack.QingTui.AspNetCore' -or 'ZStack.QingTui.AspNetCore' -in $expected
         $redis = $jobRedis -or $qtRedis -or $name -eq 'ZStack.Ids.Redis' -or 'ZStack.Ids.Redis' -in $expected
+        $telemetry = $name -eq 'ZStack.OpenTelemetry' -or 'ZStack.OpenTelemetry' -in $expected
+        $telemetryWeb = $name -eq 'ZStack.OpenTelemetry.AspNetCore' -or 'ZStack.OpenTelemetry.AspNetCore' -in $expected
         $messaging = $name -eq 'ZStack.Messaging.EasyNetQ' -or 'ZStack.Messaging.EasyNetQ' -in $expected
         $sql = $tool -or 'ZStack.SqlSugar' -in $expected -or $name -in 'ZStack.SqlSugar', 'DeploymentModels'
         $sqlPackages = '^(SqlSugarCoreNoDrive|SystemCommon|Azure\.Core|Azure\.Identity|Newtonsoft\.Json|SQLite|SQLitePCLRaw\.[^/]+)/'
@@ -66,6 +68,8 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
                 !($jobSerilog -and $_ -like 'Serilog/*') -and
                 !($name -eq 'ZStack.Hangfire.IntegrationTests' -and $_ -match '^Serilog\.Extensions\.(Hosting|Logging)/') -and
                 !($sql -and $_ -match $sqlPackages) -and
+                !($telemetry -and $_ -match '^OpenTelemetry(\.Api(\.ProviderBuilderExtensions)?|\.Extensions\.Hosting|\.Exporter\.OpenTelemetryProtocol|\.Instrumentation\.(Runtime|Http))?/') -and
+                !($telemetryWeb -and $_ -like 'OpenTelemetry.Instrumentation.AspNetCore/*') -and
                 !($messaging -and $_ -match '^(EasyNetQ|RabbitMQ\.Client)/') -and
                 !($redis -and $_ -match '^(StackExchange\.Redis|Pipelines\.Sockets\.Unofficial)/') -and
                 !($deploy -and $_ -match '^(Npgsql|SqlSugarCore\.Kdbndp|MySqlConnector|Oracle\.ManagedDataAccess\.Core)/') -and
@@ -78,6 +82,9 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         $hasRedis = @($dependencies.Keys | Where-Object { $_ -like 'StackExchange.Redis/*' }).Count -gt 0
         if ($hasRedis -ne $redis) { throw "$name ($target) 的 Redis 依赖与预期不符。" }
         $adapters = @{
+            'OpenTelemetry.Extensions.Hosting' = $telemetry
+            'OpenTelemetry.Exporter.OpenTelemetryProtocol' = $telemetry
+            'OpenTelemetry.Instrumentation.AspNetCore' = $telemetryWeb
             'Hangfire.PostgreSql' = $jobPostgres
             'Hangfire.Redis.StackExchange' = $jobRedis
             'Serilog' = $jobSerilog
@@ -100,7 +107,7 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         }
         if ($extra) { throw "$name ($target) 引入了额外依赖 $extra" }
         $frameworks = $assets.project.frameworks[$target].frameworkReferences.Keys
-        if (!$dashboard -and !$qtWeb -and 'ZStack.AspNetCore' -notin $expected -and 'Microsoft.AspNetCore.App' -in $frameworks) {
+        if (!$telemetryWeb -and !$dashboard -and !$qtWeb -and 'ZStack.AspNetCore' -notin $expected -and 'Microsoft.AspNetCore.App' -in $frameworks) {
             throw "$name ($target) 不应依赖 Web 运行时"
         }
     }
@@ -219,7 +226,8 @@ try {
     $projects = ([xml](Get-Content -Raw $solution)).SelectNodes('/Solution/Folder/Project').Path
     $tests = @($projects | Where-Object { $_ -like 'tests/*.csproj' })
     if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
-    $libraries = @('ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis',
+    $libraries = @('ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore',
+        'ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis',
         'ZStack.QingTui', 'ZStack.QingTui.AspNetCore', 'ZStack.QingTui.Redis',
         'ZStack.Messaging.EasyNetQ', 'ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console',
         'ZStack.Hangfire.Redis', 'ZStack.Hangfire.PostgreSql', 'ZStack.Hangfire.Serilog', 'ZStack.Hangfire.AspNetCore')
@@ -233,6 +241,9 @@ try {
     $packages = Join-Path $build 'packages'
 
     $rabbit = ![string]::IsNullOrWhiteSpace($env:ZSTACK_TEST_RABBITMQ_PORT)
+    if (!(Test-Json -Json (Get-Content -Raw 'samples/OpenTelemetryDemo/appsettings.json') -SchemaFile 'schemas/opentelemetry.schema.json')) {
+        throw 'OpenTelemetry 示例配置与 Schema 不一致。'
+    }
     $jobConfig = Get-Content -Raw 'samples/HangfireDemo/appsettings.json'
     if (!(Test-Json -Json $jobConfig -SchemaFile 'schemas/hangfire.schema.json')) {
         throw 'Hangfire 示例配置与 Schema 不一致。'
@@ -311,6 +322,12 @@ try {
     Test-ZStackConsumer $build 'WebApi' $version $targets @('ZStack.AspNetCore')
     Test-ZStackConsumer $build 'ZStack.Configuration.Tests' $version $targets @('ZStack.Configuration')
     Test-ZStackConsumer $build 'ZStack.AspNetCore.Tests' $version $targets @('ZStack.Configuration', 'ZStack.AspNetCore')
+    Test-ZStackConsumer $build 'ZStack.OpenTelemetry' $version $targets @()
+    Test-ZStackConsumer $build 'ZStack.OpenTelemetry.AspNetCore' $version $targets @('ZStack.OpenTelemetry')
+    Test-ZStackConsumer $build 'OpenTelemetryDemo' $version $targets @('ZStack.OpenTelemetry')
+    Test-ZStackConsumer $build 'ZStack.OpenTelemetry.Tests' $version $targets @(
+        'ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore', 'ZStack.SqlSugar',
+        'ZStack.Messaging.EasyNetQ', 'ZStack.Hangfire')
     Test-ZStackConsumer $build 'ZStack.SqlSugar' $version $targets @()
     Test-ZStackConsumer $build 'ZStack.Hangfire' $version $targets @()
     Test-ZStackConsumer $build 'ZStack.Hangfire.SqlServer' $version $targets @('ZStack.Hangfire')
@@ -363,6 +380,13 @@ try {
             if ($output -notcontains 'EventBusDemo | published=1 received=1') {
                 throw "EventBusDemo ($target) 消息收发验证失败。"
             }
+        }
+        $telemetryDemo = Join-Path $build "published/OpenTelemetryDemo/$target"
+        Invoke-ZStackDotnet publish 'samples/OpenTelemetryDemo/OpenTelemetryDemo.csproj' @consumer -f $target `
+            -c Release --no-build --no-restore -o $telemetryDemo
+        $output = Invoke-ZStackDotnet (Join-Path $telemetryDemo 'OpenTelemetryDemo.dll') '--OTEL_EXPORTER_OTLP_ENDPOINT='
+        if ($output -notcontains 'OpenTelemetryDemo | spans=1 orders=1') {
+            throw "OpenTelemetryDemo ($target) 未读到完整的指标与追踪。"
         }
         $jobDemo = Join-Path $build "published/HangfireDemo/$target"
         Invoke-ZStackDotnet publish 'samples/HangfireDemo/HangfireDemo.csproj' @consumer -f $target `
@@ -422,6 +446,10 @@ try {
             if ($name -eq 'ZStack.QingTui.Redis.Tests' -and ![string]::IsNullOrWhiteSpace($env:ZSTACK_TEST_QINGTUI_REDIS_PORT)) {
                 $cases = $report.TestRun.Results.UnitTestResult.testName -match 'CredentialStoreTests.*redis-'
                 if (@($cases).Count -lt 4) { throw "$name ($target) 缺少轻推 Redis 联调用例。" }
+            }
+            if ($name -eq 'ZStack.OpenTelemetry.Tests' -and $rabbit -and
+                !($report.TestRun.Results.UnitTestResult.testName -match 'WorkflowTests.*rabbit-live')) {
+                throw "$name ($target) 缺少 RabbitMQ 跨模块追踪用例。"
             }
             if ($name -eq 'ZStack.Messaging.EasyNetQ.Tests' -and $rabbit) {
                 $deliveries = $report.TestRun.Results.UnitTestResult.testName -match 'RabbitMqTests.*rabbit-'

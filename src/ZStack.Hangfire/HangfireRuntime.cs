@@ -38,7 +38,8 @@ internal sealed class HangfireRuntime
             new CaptureCultureAttribute(),
             retry,
             new StatisticsHistoryAttribute(),
-            new ContinuationsSupportAttribute()
+            new ContinuationsSupportAttribute(),
+            new JobTracingFilter()
         };
         Filters = new JobFilterProviderCollection(
             [defaults, .. providers, new JobFilterAttributeFilterProvider(cacheAttributeInstances: false)]);

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using EasyNetQ;
 using EasyNetQ.Consumer;
 using EasyNetQ.SystemMessages;
@@ -25,6 +26,7 @@ internal sealed class DeliveryProcessor(IServiceScopeFactory scopes, ISerializer
                 for (var attempt = 0; ; attempt++)
                 {
                     token.ThrowIfCancellationRequested();
+                    using var activity = MessageTracing.Consume(properties, attempt);
                     object value;
                     try
                     {
@@ -38,6 +40,7 @@ internal sealed class DeliveryProcessor(IServiceScopeFactory scopes, ISerializer
                     }
                     catch (Exception)
                     {
+                        activity?.SetStatus(ActivityStatusCode.Error);
                         return await MoveAsync(route, body, properties, info, "InvalidMessage", token).ConfigureAwait(false);
                     }
 
@@ -45,15 +48,18 @@ internal sealed class DeliveryProcessor(IServiceScopeFactory scopes, ISerializer
                     {
                         await using var scope = scopes.CreateAsyncScope();
                         await route.Invoke(scope.ServiceProvider, value, token).ConfigureAwait(false);
+                        activity?.SetStatus(ActivityStatusCode.Ok);
                         return AckStrategies.AckAsync;
                     }
                     catch (Exception ex) when (!token.IsCancellationRequested)
                     {
+                        activity?.SetStatus(ActivityStatusCode.Error);
                         if (attempt >= options.MaxRetries)
                         {
                             return await MoveAsync(route, body, properties, info, ex.GetType().Name, token).ConfigureAwait(false);
                         }
 
+                        activity?.Stop();
                         logger.LogWarning("EventBus 队列 {Queue} 消费失败，准备第 {Retry} 次重试。", route.Queue, attempt + 1);
                         await Task.Delay(options.RetryDelay, token).ConfigureAwait(false);
                     }

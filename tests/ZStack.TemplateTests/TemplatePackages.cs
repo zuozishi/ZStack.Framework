@@ -120,6 +120,14 @@ public sealed class TemplatePackages : IAsyncLifetime
         var packages = target.EnumerateObject().Where(p =>
             !p.Name.StartsWith("Microsoft.", StringComparison.Ordinal) &&
             !p.Name.StartsWith("System.", StringComparison.Ordinal)).ToArray();
+        var telemetry = libraries.Contains("ZStack.OpenTelemetry");
+        Assert.Equal(telemetry, packages.Any(p => p.Name.StartsWith("OpenTelemetry/", StringComparison.Ordinal)));
+        Assert.Equal(libraries.Contains("ZStack.OpenTelemetry.AspNetCore"),
+            packages.Any(p => p.Name.StartsWith("OpenTelemetry.Instrumentation.AspNetCore/", StringComparison.Ordinal)));
+        if (telemetry)
+        {
+            packages = packages.Where(p => !p.Name.StartsWith("OpenTelemetry", StringComparison.Ordinal)).ToArray();
+        }
         if (libraries.Contains("ZStack.Hangfire"))
         {
             packages = packages.Where(p => p.Name.StartsWith("ZStack.", StringComparison.Ordinal)).ToArray();

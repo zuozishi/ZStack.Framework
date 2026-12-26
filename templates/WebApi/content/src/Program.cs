@@ -3,6 +3,15 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using ZStack.Hangfire.AspNetCore;
 #endif
 using ZStack.AspNetCore;
+#if (EnableOpenTelemetry)
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using OpenTelemetry;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
+using ZStack.OpenTelemetry;
+using ZStack.OpenTelemetry.AspNetCore;
+#endif
 #if (DirectoryConfiguration)
 using ZStack.Configuration;
 #endif
@@ -11,10 +20,28 @@ using ZStack.QingTui;
 #endif
 
 var builder = OrdersApplication.CreateBuilder(args);
+#if (EnableOpenTelemetry)
+const string sourceName = "ZStackWebApi.Example";
+builder.Services.AddZStackOpenTelemetry(builder.Configuration)
+    .AddZStackAspNetCoreInstrumentation()
+    .WithTracing(t => t.AddSource(sourceName))
+    .WithMetrics(m => m.AddMeter(sourceName));
+#endif
 #if (Hangfire)
 builder.Services.AddBackgroundJobs(builder.Configuration);
 #endif
 var app = OrdersApplication.Build(builder);
+#if (EnableOpenTelemetry)
+using var source = new ActivitySource(sourceName);
+using var meter = new Meter(sourceName);
+var calls = meter.CreateCounter<long>("example.calls");
+app.MapGet("/api/examples/telemetry", () =>
+{
+    using var activity = source.StartActivity("template.telemetry.example");
+    calls.Add(1);
+    return Results.Ok(new { traceId = Activity.Current?.TraceId.ToString() });
+});
+#endif
 await app.RunAsync();
 
 public static class OrdersApplication

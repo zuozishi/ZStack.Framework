@@ -8,6 +8,10 @@
       "longName": "qingtui",
       "shortName": "qt"
     },
+    "EnableOpenTelemetry": {
+      "longName": "opentelemetry",
+      "shortName": "otel"
+    },
     "EnableHangfire": {
       "longName": "hangfire",
       "shortName": "hf"

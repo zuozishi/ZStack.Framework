@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ZStack.OpenTelemetry",
+  "type": "object",
+  "properties": {
+    "OpenTelemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ServiceName": {
+          "$ref": "#/$defs/name"
+        },
+        "ServiceNameSpace": {
+          "$ref": "#/$defs/name"
+        },
+        "ServiceVersion": {
+          "$ref": "#/$defs/name"
+        },
+        "SamplingRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 1
+        },
+        "Metrics": {
+          "$ref": "#/$defs/sources"
+        },
+        "Traces": {
+          "$ref": "#/$defs/sources"
+        }
+      }
+    },
+    "OTEL_SERVICE_NAME": {
+      "$ref": "#/$defs/name"
+    },
+    "OTEL_EXPORTER_OTLP_ENDPOINT": {
+      "type": "string",
+      "pattern": "^https?://[^\\s@?#/]+(?:/[^\\s?#]*)?$"
+    },
+    "OTEL_EXPORTER_OTLP_PROTOCOL": {
+      "enum": [
+        "grpc",
+        "http/protobuf"
+      ]
+    }
+  },
+  "required": [
+    "OpenTelemetry"
+  ],
+  "$defs": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!\\s)(?!.*\\s$)[^\\x00-\\x1F\\x7F]+$"
+    },
+    "sources": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/name"
+          },
+          {
+            "pattern": "^[^*]+$"
+          }
+        ]
+      }
+    }
+  }
+}

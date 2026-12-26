@@ -16,6 +16,8 @@
     <Project Path="src/ZStack.SqlSugar/ZStack.SqlSugar.csproj" />
     <Project Path="src/ZStack.AspNetCore/ZStack.AspNetCore.csproj" />
     <Project Path="src/ZStack.Configuration/ZStack.Configuration.csproj" />
+    <Project Path="src/ZStack.OpenTelemetry/ZStack.OpenTelemetry.csproj" />
+    <Project Path="src/ZStack.OpenTelemetry.AspNetCore/ZStack.OpenTelemetry.AspNetCore.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/ZStack.Database.Deploy/ZStack.Database.Deploy.csproj" />
@@ -33,6 +35,7 @@
     <Project Path="tests/ZStack.Database.Deploy.Tests/ZStack.Database.Deploy.Tests.csproj" />
     <Project Path="tests/ZStack.SqlSugar.Tests/ZStack.SqlSugar.Tests.csproj" />
     <Project Path="tests/ZStack.AspNetCore.Tests/ZStack.AspNetCore.Tests.csproj" />
+    <Project Path="tests/ZStack.OpenTelemetry.Tests/ZStack.OpenTelemetry.Tests.csproj" />
     <Project Path="tests/ZStack.Configuration.Tests/ZStack.Configuration.Tests.csproj" />
     <Project Path="tests/ZStack.TemplateTests/ZStack.TemplateTests.csproj" />
   </Folder>
@@ -47,6 +50,7 @@
     <Project Path="samples/HangfireDemo/HangfireDemo.csproj" />
     <Project Path="samples/EventBusDemo/EventBusDemo.csproj" />
     <Project Path="samples/DatabaseDeployment/Models/DeploymentModels.csproj" />
+    <Project Path="samples/OpenTelemetryDemo/OpenTelemetryDemo.csproj" />
     <Project Path="samples/SqlSugarDemo/SqlSugarDemo.csproj" />
     <Project Path="samples/Console/Console.csproj" />
     <Project Path="samples/WebApi/WebApi.csproj" />

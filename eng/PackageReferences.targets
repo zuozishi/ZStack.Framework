@@ -6,6 +6,8 @@
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.QingTui.AspNetCore'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Configuration'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.OpenTelemetry'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.OpenTelemetry.AspNetCore'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.SqlSugar'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Ids'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Ids.Redis'))" />

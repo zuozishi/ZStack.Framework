@@ -8,4 +8,6 @@
 
 添加 `--qingtui` 可引用 `ZStack.QingTui`。提供 `QingTuiClient` 配置后才注册客户端，无凭据时可直接离线运行。生成后参阅 `QINGTUI.md`。
 
+使用 `--opentelemetry` 可启用请求指标和追踪。访问 `/api/examples/telemetry` 查看 Trace ID。设置 `OTEL_EXPORTER_OTLP_ENDPOINT` 后导出，默认无网络导出。
+
 添加 `--hangfire` 可启用后台任务和进度条。`--hangfire-storage memory|redis|postgresql|sqlserver` 选择存储，`--hangfire-serilog` 启用任务日志，`--hangfire-dashboard` 映射只读 `/hangfire`。任意一个选项即可启用后台任务。查看 Dashboard 需接入登录并授予 `JobReader` 角色。持久化存储通过 `ConnectionStrings__Jobs` 配置，关系库默认关闭自动建表。生成后参阅 `HANGFIRE.md`。

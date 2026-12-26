@@ -11,6 +11,39 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task TelemetryConsoleUsesAnIndependentRuntime()
+    {
+        const string name = "Import.Trace";
+        var directory = await packages.GenerateAsync("zstack-console", name, false, "--opentelemetry");
+        packages.CheckReferences(directory, "ZStack.Configuration", "ZStack.OpenTelemetry");
+        var output = Path.Combine(directory, "published");
+        await packages.Dotnet.RunAsync(directory, "publish", "-c", "Release", "--no-restore", "-o", output);
+        var app = Path.Combine(output, name + ".dll");
+        var log = await packages.Dotnet.RunAsync(directory, app, "--Logging:Console:FormatterName=json");
+        Assert.Equal(100, ReadBatchSize(log));
+        Assert.DoesNotContain("Microsoft.AspNetCore.App",
+            await File.ReadAllTextAsync(Path.Combine(output, name + ".runtimeconfig.json"), Token));
+    }
+
+    [Fact]
+    public async Task TelemetryWebTracksAnIncomingTraceWithHangfireEnabled()
+    {
+        const string name = "Orders.Trace";
+        var directory = await packages.GenerateAsync("zstack-webapi", name, false, "--opentelemetry", "--hangfire");
+        packages.CheckJobReferences(Path.Combine(directory, "src"), "memory", false, false,
+            "ZStack.AspNetCore", "ZStack.OpenTelemetry", "ZStack.OpenTelemetry.AspNetCore");
+        var output = Path.Combine(directory, "published");
+        await packages.Dotnet.RunAsync(directory, "publish", "src", "-c", "Release", "--no-restore", "-o", output);
+        await packages.Dotnet.WithServerAsync(Path.Combine(output, name + ".dll"), async client =>
+        {
+            const string trace = "1234567890abcdef1234567890abcdef";
+            client.DefaultRequestHeaders.Add("traceparent", $"00-{trace}-1234567890abcdef-01");
+            var result = await client.GetFromJsonAsync<JsonElement>("/api/examples/telemetry", Token);
+            Assert.Equal(trace, result.GetProperty("traceId").GetString());
+        });
+    }
+
+    [Fact]
     public async Task ConsoleLoadsDefaultsAndRejectsInvalidInputAfterPublish()
     {
         const string name = "Import.Job";
@@ -203,7 +236,7 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
             var error = await invalid.Content.ReadFromJsonAsync<JsonElement>(Token);
             Assert.Equal("validation_failed", error.GetProperty("code").GetString());
-            foreach (var path in new[] { "/api/orders/2", "/protected", "/fault", "/hangfire", "/openapi/v1.json", "/scalar" })
+            foreach (var path in new[] { "/api/orders/2", "/protected", "/fault", "/api/examples/telemetry", "/hangfire", "/openapi/v1.json", "/scalar" })
             {
                 using var missing = await client.GetAsync(path, Token);
                 Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);

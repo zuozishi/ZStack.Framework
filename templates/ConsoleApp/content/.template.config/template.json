@@ -41,6 +41,13 @@
       "defaultValue": "false",
       "defaultIfOptionWithoutValue": "true"
     },
+    "EnableOpenTelemetry": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "启用指标和链路追踪。设置 OTEL_EXPORTER_OTLP_ENDPOINT 后导出。",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
     "EnableHangfire": {
       "type": "parameter",
       "datatype": "bool",

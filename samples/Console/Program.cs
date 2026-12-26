@@ -9,6 +9,14 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ZStack.Configuration;
+#if (EnableOpenTelemetry)
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using OpenTelemetry;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
+using ZStack.OpenTelemetry;
+#endif
 #if (EnableQingTui)
 using ZStack.QingTui;
 #endif
@@ -20,6 +28,12 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 });
 
 builder.AddZStackDirectoryDefaults();
+#if (EnableOpenTelemetry)
+const string sourceName = "ZStackConsoleApp.Import";
+builder.Services.AddZStackOpenTelemetry(builder.Configuration)
+    .WithTracing(t => t.AddSource(sourceName))
+    .WithMetrics(m => m.AddMeter(sourceName));
+#endif
 builder.Services.AddOptions<ImportOptions>()
     .BindConfiguration("Import")
     .Validate(o => o.BatchSize is > 0 and <= 1000, "Import:BatchSize 必须介于 1 和 1000 之间。")
@@ -67,6 +81,12 @@ try
     host.Services.GetRequiredService<ILogger<Program>>().LogInformation("Heartbeat {JobId} Succeeded", id);
 #else
     var options = host.Services.GetRequiredService<IOptions<ImportOptions>>().Value;
+#if (EnableOpenTelemetry)
+    using var source = new ActivitySource(sourceName);
+    using var meter = new Meter(sourceName);
+    using var activity = source.StartActivity("import.batch");
+    meter.CreateCounter<long>("import.batches").Add(1);
+#endif
     var log = host.Services.GetRequiredService<ILogger<Program>>();
     log.LogInformation("每批处理 {BatchSize} 条记录", options.BatchSize);
 #endif

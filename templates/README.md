@@ -19,6 +19,17 @@ dotnet new zstack-webapi -n Messaging.Api --qingtui
 
 未提供 `QingTuiClient` 配置节时，生成的项目可直接离线运行。按 [QINGTUI.md](QingTui/QINGTUI.md) 通过环境变量注入应用标识和密钥后，应用启动时会注册客户端，启动过程不会调用轻推接口。
 
+## 选配 OpenTelemetry
+
+两个模板可加 `--opentelemetry`。Console 为导入批次记录跨度和计数。Web API 增加入站请求探针与 `/api/examples/telemetry` 示例，返回当前 Trace ID。可与 Hangfire 组合使用。未提供 `OTEL_EXPORTER_OTLP_ENDPOINT` 时无网络导出。
+
+```powershell
+dotnet new zstack-console -n Orders.Worker --opentelemetry
+dotnet new zstack-webapi -n Orders.Api --opentelemetry --hangfire
+```
+
+服务名可由 `OTEL_SERVICE_NAME` 指定。配置方式见[遥测迁移说明](../docs/migration/OpenTelemetry.md)。上线前移除不需要的示例端点。
+
 ## 选配 Hangfire
 
 两个模板默认均不引入 Hangfire。以下任一选项都会启用 Worker、五分钟心跳和任务进度条，只包含所选驱动。

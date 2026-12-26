@@ -6,6 +6,8 @@
 |---|---|---|
 | [ZStack.Configuration](src/ZStack.Configuration/README.md) | `builder.AddZStackDirectoryDefaults()` | 按环境合并 JSON 和 INI，补齐宿主缺少的配置键 |
 | [ZStack.AspNetCore](src/ZStack.AspNetCore/README.md) | `services.AddZStackProblemDetails()` | 处理未捕获异常和 MVC 模型验证失败，保留应用返回的状态码与正文 |
+| [ZStack.OpenTelemetry](src/ZStack.OpenTelemetry/README.md) | `services.AddZStackOpenTelemetry(builder.Configuration)` | 通用宿主的指标、追踪、采样与可选 OTLP 导出 |
+| [ZStack.OpenTelemetry.AspNetCore](src/ZStack.OpenTelemetry.AspNetCore/README.md) | `.AddZStackAspNetCoreInstrumentation()` | Web 入站请求指标和追踪 |
 | [ZStack.SqlSugar](src/ZStack.SqlSugar/README.md) | `services.AddZStackSqlSugar(section)` | 默认库和命名库、仓储、事务、分页、实体审计和慢 SQL 诊断 |
 | [ZStack.Hangfire](src/ZStack.Hangfire/README.md) | `services.AddZStackHangfire(factory, section)` | 立即、延迟和周期任务，按需启用执行服务器 |
 | [ZStack.Hangfire.Redis](src/ZStack.Hangfire.Redis/README.md) | `services.AddZStackHangfireRedis(connection, section)` | Redis 任务存储、宿主专用连接与键前缀 |
@@ -84,6 +86,17 @@ dotnet run --project samples/WebApi -f net10.0 -- --urls http://127.0.0.1:5080
 | `/api/orders/2` | 404，保留控制器的 NotFound 语义 |
 
 启用异常处理需要同时注册服务和调用 `app.UseExceptionHandler()`。认证、授权、OpenAPI、缓存、日志后端等由宿主选择。测试中的模拟身份仅存在于测试项目中。
+
+## OpenTelemetry 示例与联调
+
+两个模板均支持 [`--opentelemetry`](templates/README.md#选配-opentelemetry)。默认项目不引入遥测 SDK。已有项目在宿主中显式注册，连接接收端前可先运行[独立示例](samples/OpenTelemetryDemo/Program.cs)，预期输出 `OpenTelemetryDemo | spans=1 orders=1`。
+
+```powershell
+dotnet run --project samples/OpenTelemetryDemo -c Release -f net10.0 -- --OTEL_EXPORTER_OTLP_ENDPOINT=
+dotnet test tests/ZStack.OpenTelemetry.Tests -c Release
+```
+
+[迁移指南](docs/migration/OpenTelemetry.md)说明服务标识、采样、接收基址与回退。[专项测试](tests/ZStack.OpenTelemetry.Tests)在本机动态端口检查 gRPC 和 HTTP/Protobuf 导出，验证请求到消息、任务和 SQL 的父子关系。默认在进程中模拟 AMQP 传输，按 [EventBus 联调](#eventbus-示例与联调)设置专用 RabbitMQ 变量后另跑真实代理用例。
 
 ## Hangfire 示例与联调
 

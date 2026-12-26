@@ -1,5 +1,6 @@
 using EasyNetQ;
 using EasyNetQ.AutoSubscribe;
+using EasyNetQ.Producer;
 using EasyNetQ.SystemMessages;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,6 +42,9 @@ public static class EventBusExtensions
         services.AddSingleton<IValidateOptions<EventBusOptions>>(registration);
         services.TryAddSingleton<IOptions<EventBusOptions>>(sp =>
             Options.Create(sp.GetRequiredService<IOptionsMonitor<EventBusOptions>>().CurrentValue));
+        // 沿用 EasyNetQ 的拦截器管道。宿主已提供的生产管道优先。
+        services.TryAddSingleton(_ => new ProducePipelineBuilder()
+            .Use(MessageTracing.Producer).UseProduceInterceptors());
         services.AddEasyNetQ(sp => sp.GetRequiredService<IOptions<EventBusOptions>>().Value.Connection());
         services.Replace(ServiceDescriptor.Singleton<IConventions, EventBusConventions>());
         return services;

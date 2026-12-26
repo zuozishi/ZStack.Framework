@@ -7,6 +7,7 @@
 - `src/ZStack.Configuration` 提供目录默认值，独立于 Web 宿主。
 - `src/ZStack.AspNetCore` 提供可选的 Problem Details 处理，应用自行组织路由和授权。
 - `src/ZStack.SqlSugar` 提供按作用域隔离的数据访问。示例和测试显式引用 SQLite 驱动，运行时不执行结构或种子变更。实体赋值和慢 SQL 按数据源启用。
+- `src/ZStack.OpenTelemetry` 负责运行时与 HTTP 客户端指标、追踪和可选 OTLP 导出，`src/ZStack.OpenTelemetry.AspNetCore` 单独提供入站探针。联调使用本机接收端。业务包只用 ActivitySource，不依赖遥测 SDK。参见 [OpenTelemetry](README.md#opentelemetry-示例与联调)。
 - `src/ZStack.Hangfire` 负责调度、显式周期登记和可选执行服务器。存储由宿主选择。`src/ZStack.Hangfire.Console` 提供可选的原生进度条和作用域工厂。`src/ZStack.Hangfire.AspNetCore` 单独提供带授权的 Dashboard。`src/ZStack.Hangfire.Redis`、`src/ZStack.Hangfire.PostgreSql` 和 `src/ZStack.Hangfire.SqlServer` 分别提供持久化存储，`src/ZStack.Hangfire.Serilog` 将任务日志写入当前执行的控制台。两个模板默认关闭 Hangfire。离线使用内存存储，Redis、PostgreSQL 和 SQL Server 联调仅连接本机专用测试实例，参见 [Hangfire 联调](README.md#hangfire-示例与联调)。
 - `src/ZStack.Messaging.EasyNetQ` 提供 RabbitMQ 连接和显式订阅。普通测试离线运行。配置 `ZSTACK_TEST_RABBITMQ_PORT` 后仅在本机专用虚拟主机 `zstack_test_bus` 测试，参见 [EventBus 联调](README.md#eventbus-示例与联调)。
 - `src/ZStack.QingTui` 提供轻推客户端，`ZStack.QingTui.Redis` 和 `ZStack.QingTui.AspNetCore` 分别提供共享凭据与回调端点。示例和测试不调用企业环境。设置 `ZSTACK_TEST_QINGTUI_REDIS_PORT` 后仅连接本机专用 Redis，参见[轻推联调](README.md#轻推示例与联调)。

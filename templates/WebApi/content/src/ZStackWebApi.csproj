@@ -14,6 +14,9 @@
     <!--#if (EnableQingTui) -->
     <PackageReference Include="ZStack.QingTui" Version="[__ZSTACK__]" />
     <!--#endif -->
+    <!--#if (EnableOpenTelemetry) -->
+    <PackageReference Include="ZStack.OpenTelemetry.AspNetCore" Version="[__ZSTACK__]" />
+    <!--#endif -->
     <!--#if (Hangfire) -->
     <PackageReference Include="ZStack.Hangfire.Console" Version="[__ZSTACK__]" />
     <!--#if (HangfireStorage == "redis") -->

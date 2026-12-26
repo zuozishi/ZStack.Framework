@@ -5,6 +5,7 @@
     <ExtensionsVersion11>11.0.1</ExtensionsVersion11>
     <ExtensionsVersion Condition="'$(TargetFramework)' == 'net10.0'">$(ExtensionsVersion10)</ExtensionsVersion>
     <ExtensionsVersion Condition="'$(TargetFramework)' == 'net11.0'">$(ExtensionsVersion11)</ExtensionsVersion>
+    <OpenTelemetryVersion>1.22.0</OpenTelemetryVersion>
     <HangfireInMemoryVersion>1.0.0</HangfireInMemoryVersion>
     <SerilogHostingVersion10>10.0.0</SerilogHostingVersion10>
     <SerilogHostingVersion11>11.0.1</SerilogHostingVersion11>
@@ -13,6 +14,11 @@
     <XunitRunnerVersion>3.1.5</XunitRunnerVersion>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="$(OpenTelemetryVersion)" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="$(OpenTelemetryVersion)" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="$(OpenTelemetryVersion)" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="$(OpenTelemetryVersion)" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="$(OpenTelemetryVersion)" />
     <PackageVersion Include="Hangfire.Core" Version="1.8.25" />
     <PackageVersion Include="IdentityStream.Hangfire.Console" Version="[2.0.0]" />
     <PackageVersion Include="Hangfire.Console.Extensions" Version="2.1.2" />
