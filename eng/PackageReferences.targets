@@ -3,6 +3,7 @@
   <ItemGroup>
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Configuration'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.SqlSugar'))" />
     <ProjectReference Remove="@(_Library)" />
     <PackageVersion Include="@(_Library->'%(Filename)')" Version="[$(Version)]" />
     <PackageReference Include="@(_Library->'%(Filename)')" />

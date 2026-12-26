@@ -6,8 +6,9 @@
 |---|---|---|
 | [ZStack.Configuration](src/ZStack.Configuration/README.md) | `builder.AddZStackDirectoryDefaults()` | 按环境合并 JSON 和 INI，补齐宿主缺少的配置键 |
 | [ZStack.AspNetCore](src/ZStack.AspNetCore/README.md) | `services.AddZStackProblemDetails()` | 处理未捕获异常和 MVC 模型验证失败，保留应用返回的状态码与正文 |
+| [ZStack.SqlSugar](src/ZStack.SqlSugar/README.md) | `services.AddZStackSqlSugar(section)` | 默认库和命名库、仓储、事务、分页及命令诊断 |
 
-两个包互不依赖。仅引用包不会注册服务、映射端点或加载配置。`0.0.0-local` 仅供本地验证。
+三个包互不依赖。仅引用包不会注册服务、映射端点或加载配置。`0.0.0-local` 仅供本地验证。
 
 ## 项目模板
 
@@ -33,9 +34,9 @@ dotnet build ZStack.Framework.slnx -c Release --no-restore
 dotnet test ZStack.Framework.slnx -c Release --no-build
 ```
 
-使用 PowerShell 7 运行与 CI 相同的检查。脚本先构建并打包，核对各目标的 DLL、PDB 和包说明。随后在独立缓存中还原本次生成的包，比较文件哈希，验证两个示例分别引用单个包、Web 测试组合引用两个包。最后针对这些包逐项目、逐目标运行测试，任一组未执行用例即报错。
+使用 PowerShell 7 运行与 CI 相同的检查。脚本先构建并打包，核对各目标的 DLL、PDB 和包说明。随后在独立缓存中还原本次生成的包，比较文件哈希，验证三个示例分别引用单个包、Web 测试组合引用两个包，并发布和运行 SQLite 示例。最后针对这些包逐项目、逐目标运行测试，任一组未执行用例即报错。
 
-模板测试会在临时目录安装本次打出的模板，在两个目标框架上生成控制台、最小 Web 和带目录配置的 Web 项目。测试覆盖还原、运行、发布和从其他工作目录启动。测试报告位于 `artifacts/results`。验证通过后，两个运行库、符号包和两个模板包写入 `artifacts/packages`。脚本不会发布包。
+模板测试会在临时目录安装本次打出的模板，在两个目标框架上生成控制台、最小 Web 和带目录配置的 Web 项目。测试覆盖还原、运行、发布和从其他工作目录启动。测试报告位于 `artifacts/results`。验证通过后，三个运行库、符号包和两个模板包写入 `artifacts/packages`。脚本不会发布包。
 
 ```powershell
 pwsh -NoProfile -File ./eng/verify.ps1
@@ -67,12 +68,23 @@ dotnet run --project samples/WebApi -f net10.0 -- --urls http://127.0.0.1:5080
 
 启用异常处理需要同时注册服务和调用 `app.UseExceptionHandler()`。认证、授权、OpenAPI、缓存、日志后端等由宿主选择。测试中的模拟身份仅存在于测试项目中。
 
+## SqlSugar 示例
+
+[SqlSugarDemo](samples/SqlSugarDemo/Program.cs) 只使用随示例发布的 [SQLite 内存库配置](samples/SqlSugarDemo/appsettings.json)，无需外部数据库或预建表。示例按订单 ID 排序，查询第 2 页，输出 `Main | page=2/2 total=3 order=3 status=shipped`。
+
+```powershell
+dotnet run --project samples/SqlSugarDemo -f net10.0
+dotnet run --project samples/SqlSugarDemo -f net11.0
+```
+
+[配置 Schema](schemas/sqlsugar.schema.json) 描述运行时字段。[迁移说明](docs/migration/SqlSugar.md) 覆盖数据库驱动、租户路由、事务、缓存与回退。两个项目模板默认均不引入 SqlSugar。
+
 ## 设计和迁移
 
 - [新一代架构设计方案](docs/architecture/新一代架构设计方案.md) 说明模块依赖、配置优先级和 HTTP 行为。
 - [模块边界与迁移](docs/architecture/模块边界与迁移.md) 记录旧包去向、调用替换和回退条件。
 - [原型验证与验收](docs/architecture/原型验证与验收.md) 列出各阶段验收要求。[旧版架构复盘](docs/review/架构复盘.md) 基于 `net10` 分支的 `9a794de`。
 
-第三方集成仍在后续阶段。旧版依赖 `Inject()`、`UseZStackInject()` 或全局 `App` 的应用需要按迁移文档调整入口。
+消息、调度和轻推等集成仍在后续阶段。旧版依赖 `Inject()`、`UseZStackInject()` 或全局 `App` 的应用需要按迁移文档调整入口。
 
 [MIT License](LICENSE) · [中文译文](LICENSE.zh)

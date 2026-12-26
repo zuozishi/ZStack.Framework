@@ -6,7 +6,8 @@
 
 - `src/ZStack.Configuration` 提供目录默认值，独立于 Web 宿主。
 - `src/ZStack.AspNetCore` 提供可选的 Problem Details 处理，应用自行组织路由和授权。
-- `samples` 展示两个包的独立用法。`tests` 使用 xUnit v3，Web 测试仅监听本机动态端口。
+- `src/ZStack.SqlSugar` 提供按作用域隔离的数据访问。示例和测试显式引用 SQLite 驱动，运行时不执行结构或种子变更。
+- `samples` 展示各个包的独立用法。`tests` 使用 xUnit v3，Web 测试仅监听本机动态端口。
 - `templates` 提供 `zstack-console` 和 `zstack-webapi`。模板打包项目引用 `Template.props`，由它向打包副本写入版本。Console 的入口和配置取自 `samples/Console`。
 - `tests/ZStack.TemplateTests` 使用隔离的 CLI 目录和包缓存。通过 `eng/verify.ps1` 运行时直接安装本次构建的包，单独执行 `dotnet test` 时会在临时目录重新打包。
 - 设计约定与迁移说明见 [架构设计](docs/architecture/新一代架构设计方案.md)。旧版复盘仅作为历史行为记录。

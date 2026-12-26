@@ -1,9 +1,11 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/ZStack.SqlSugar/ZStack.SqlSugar.csproj" />
     <Project Path="src/ZStack.AspNetCore/ZStack.AspNetCore.csproj" />
     <Project Path="src/ZStack.Configuration/ZStack.Configuration.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ZStack.SqlSugar.Tests/ZStack.SqlSugar.Tests.csproj" />
     <Project Path="tests/ZStack.AspNetCore.Tests/ZStack.AspNetCore.Tests.csproj" />
     <Project Path="tests/ZStack.Configuration.Tests/ZStack.Configuration.Tests.csproj" />
     <Project Path="tests/ZStack.TemplateTests/ZStack.TemplateTests.csproj" />
@@ -15,6 +17,7 @@
     <Project Path="templates/WebApi/ZStack.Framework.Templates.WebApi.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/SqlSugarDemo/SqlSugarDemo.csproj" />
     <Project Path="samples/Console/Console.csproj" />
     <Project Path="samples/WebApi/WebApi.csproj" />
   </Folder>

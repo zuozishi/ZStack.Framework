@@ -10,6 +10,10 @@
     <XunitRunnerVersion>3.1.5</XunitRunnerVersion>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="SqlSugarCoreNoDrive" Version="5.1.4.222" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="$(ExtensionsVersion)" />
+    <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="$(ExtensionsVersion)" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="$(ExtensionsVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="$(ExtensionsVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="$(ExtensionsVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Ini" Version="$(ExtensionsVersion)" />

@@ -38,8 +38,15 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
                 throw "$name ($target) 未通过包引用 $library $version"
             }
         }
+        $sql = 'ZStack.SqlSugar' -in $expected -or $name -eq 'ZStack.SqlSugar'
+        $sqlPackages = '^(SqlSugarCoreNoDrive|SystemCommon|Azure\.Core|Azure\.Identity|Newtonsoft\.Json|SQLite|SQLitePCLRaw\.[^/]+)/'
         $extra = $dependencies.Keys | Where-Object {
-            $_ -notmatch '^(Microsoft|System|xunit)\.' -and ($_ -split '/')[0] -notin $expected
+            $_ -notmatch '^(Microsoft|System|xunit)\.' -and ($_ -split '/')[0] -notin $expected -and
+                !($sql -and $_ -match $sqlPackages)
+        }
+        $sqlite = @($dependencies.Keys | Where-Object { $_ -like 'Microsoft.Data.Sqlite/*' }).Count -gt 0
+        if ($sqlite -ne ('ZStack.SqlSugar' -in $expected)) {
+            throw "$name ($target) 的 SQLite 驱动依赖与预期不符。"
         }
         if ($extra) { throw "$name ($target) 引入了额外依赖 $extra" }
         $frameworks = $assets.project.frameworks[$target].frameworkReferences.Keys
@@ -55,7 +62,7 @@ try {
     $projects = ([xml](Get-Content -Raw $solution)).SelectNodes('/Solution/Folder/Project').Path
     $tests = @($projects | Where-Object { $_ -like 'tests/*.csproj' })
     if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
-    $libraries = @('ZStack.Configuration', 'ZStack.AspNetCore')
+    $libraries = @('ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar')
     $templates = @('ConsoleApp', 'WebApi')
     $props = [xml](Get-Content -Raw 'Directory.Build.props')
     $targets = $props.Project.PropertyGroup.TargetFrameworks.Split(';')
@@ -64,6 +71,11 @@ try {
     $results = Join-Path $PWD "artifacts/results/$run"
     $build = Join-Path $PWD "artifacts/consumers/$run"
     $packages = Join-Path $build 'packages'
+
+    $demoConfig = Get-Content -Raw 'samples/SqlSugarDemo/appsettings.json'
+    if (!(Test-Json -Json $demoConfig -SchemaFile 'schemas/sqlsugar.schema.json')) {
+        throw 'SqlSugar 示例配置与 Schema 不一致。'
+    }
 
     Invoke-ZStackDotnet restore $solution
     Invoke-ZStackDotnet build $solution -c Release --no-restore
@@ -95,9 +107,22 @@ try {
     Test-ZStackConsumer $build 'Console' $version $targets @('ZStack.Configuration')
     Test-ZStackConsumer $build 'WebApi' $version $targets @('ZStack.AspNetCore')
     Test-ZStackConsumer $build 'ZStack.Configuration.Tests' $version $targets @('ZStack.Configuration')
-    Test-ZStackConsumer $build 'ZStack.AspNetCore.Tests' $version $targets $libraries
+    Test-ZStackConsumer $build 'ZStack.AspNetCore.Tests' $version $targets @('ZStack.Configuration', 'ZStack.AspNetCore')
+    Test-ZStackConsumer $build 'ZStack.SqlSugar' $version $targets @()
+    Test-ZStackConsumer $build 'SqlSugarDemo' $version $targets @('ZStack.SqlSugar')
+    Test-ZStackConsumer $build 'ZStack.SqlSugar.Tests' $version $targets @('ZStack.SqlSugar')
     Test-ZStackConsumer $build 'ZStack.TemplateTests' $version $targets @()
     Invoke-ZStackDotnet build $solution @consumer -c Release --no-restore
+
+    foreach ($target in $targets) {
+        $demo = Join-Path $build "published/SqlSugarDemo/$target"
+        Invoke-ZStackDotnet publish 'samples/SqlSugarDemo/SqlSugarDemo.csproj' @consumer -f $target `
+            -c Release --no-build --no-restore -o $demo
+        $output = Invoke-ZStackDotnet (Join-Path $demo 'SqlSugarDemo.dll')
+        if ($output -notcontains 'Main | page=2/2 total=3 order=3 status=shipped') {
+            throw "SqlSugarDemo ($target) 查询结果不符。"
+        }
+    }
 
     foreach ($project in $tests) {
         foreach ($target in $targets) {
