@@ -69,6 +69,8 @@ public sealed class TemplatePackages : IAsyncLifetime
         await Dotnet.RunAsync(Workspace, [.. arguments]);
         Assert.True(File.Exists(Path.Combine(output, ".gitignore")));
         var hangfire = switches.Any(option => option.StartsWith("--hangfire", StringComparison.Ordinal));
+        var serilog = switches.Contains("--serilog") || switches.Contains("--hangfire-serilog");
+        Assert.Equal(serilog, File.Exists(Path.Combine(output, "SERILOG.md")));
         var qingTui = switches.Contains("--qingtui");
         var cache = switches.Contains("--cache") && !switches.Contains("none");
         Assert.Equal(cache, File.Exists(Path.Combine(output, "CACHE.md")));
@@ -76,6 +78,7 @@ public sealed class TemplatePackages : IAsyncLifetime
         Assert.Equal(qingTui, File.Exists(Path.Combine(output, "QINGTUI.md")));
         var source = template == "zstack-console" ? output : Path.Combine(output, "src");
         var program = await File.ReadAllTextAsync(Path.Combine(source, "Program.cs"), TestContext.Current.CancellationToken);
+        Assert.Equal(serilog ? 1 : 0, program.Split("AddZStackSerilog(").Length - 1);
         Assert.Equal(cache, program.Contains("IZStackCache", StringComparison.Ordinal));
         Assert.Equal(qingTui, program.Contains("AddZStackQingTui", StringComparison.Ordinal));
         var project = await File.ReadAllTextAsync(Path.Combine(source, name + ".csproj"), TestContext.Current.CancellationToken);
@@ -97,6 +100,7 @@ public sealed class TemplatePackages : IAsyncLifetime
         if (serilog)
         {
             expected.Add("ZStack.Hangfire.Serilog");
+            expected.Add("ZStack.Logging.Serilog");
         }
         if (dashboard)
         {
@@ -111,7 +115,7 @@ public sealed class TemplatePackages : IAsyncLifetime
         Assert.Equal(storage == "Redis", names.Contains("StackExchange.Redis"));
         Assert.Equal(storage == "PostgreSql", names.Contains("Npgsql"));
         Assert.Equal(storage == "SqlServer", names.Contains("Microsoft.Data.SqlClient"));
-        Assert.Equal(serilog, names.Contains("Serilog"));
+        Assert.Equal(serilog, names.Contains("ZStack.Hangfire.Serilog"));
         Assert.Equal(dashboard, names.Contains("Hangfire.AspNetCore"));
     }
 
@@ -123,6 +127,16 @@ public sealed class TemplatePackages : IAsyncLifetime
         var packages = target.EnumerateObject().Where(p =>
             !p.Name.StartsWith("Microsoft.", StringComparison.Ordinal) &&
             !p.Name.StartsWith("System.", StringComparison.Ordinal)).ToArray();
+        var logging = libraries.Contains("ZStack.Logging.Serilog");
+        foreach (var package in new[] { "Serilog", "Serilog.Extensions.Hosting", "Serilog.Sinks.File", "Serilog.Sinks.Console" })
+        {
+            Assert.Equal(logging, packages.Any(p => p.Name.StartsWith(package + "/", StringComparison.Ordinal)));
+        }
+        if (logging)
+        {
+            packages = packages.Where(p => !p.Name.StartsWith("Serilog/", StringComparison.Ordinal) &&
+                !p.Name.StartsWith("Serilog.", StringComparison.Ordinal)).ToArray();
+        }
         var telemetry = libraries.Contains("ZStack.OpenTelemetry");
         Assert.Equal(telemetry, packages.Any(p => p.Name.StartsWith("OpenTelemetry/", StringComparison.Ordinal)));
         Assert.Equal(libraries.Contains("ZStack.OpenTelemetry.AspNetCore"),

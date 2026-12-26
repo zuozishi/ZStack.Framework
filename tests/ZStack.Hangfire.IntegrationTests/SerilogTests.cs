@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Events;
 using ZStack.Hangfire.Serilog;
+using ZStack.Logging.Serilog;
 
 namespace ZStack.Hangfire.IntegrationTests;
 
@@ -81,7 +82,7 @@ public sealed class SerilogTests
         });
         builder.Services.AddZStackHangfire(_ => new InMemoryStorage()).AddZStackHangfireSerilog()
             .AddZStackJob<RetryJob>().AddZStackHangfireServer();
-        builder.Services.AddSerilog((sp, log) => log.WriteTo.ZStackHangfire(sp), preserveStaticLogger: true);
+        builder.Services.AddZStackSerilog(builder.Configuration, (sp, sinks) => sinks.ZStackHangfire(sp));
         using var host = builder.Build();
         await host.StartAsync(timeout.Token);
         var client = host.Services.GetRequiredService<IBackgroundJobClientV2>();
@@ -96,7 +97,7 @@ public sealed class SerilogTests
             .Select(s => client.Storage.GetConsoleApi()
                 .GetLines(id, JobHelper.DeserializeDateTime(s.Data["StartedAt"]), LineType.Text)
                 .Cast<TextLineDto>().Single().Text).ToArray();
-        Assert.Equal(["[Information] attempt 2", "[Information] attempt 1"], logs);
+        Assert.Equal(["[Information] attempt 2 [REDACTED]", "[Information] attempt 1 [REDACTED]"], logs);
         await host.StopAsync(timeout.Token);
     }
 
@@ -110,7 +111,7 @@ public sealed class SerilogTests
         public Task RunAsync(PerformContext context, CancellationToken cancellationToken)
         {
             var attempt = Interlocked.Increment(ref counter.Attempts);
-            log.LogInformation("attempt {Attempt}", attempt);
+            log.LogInformation("attempt {Attempt} {Password:l}", attempt, "sample-private-password");
             return attempt == 1 ? throw new InvalidOperationException("retry") : Task.CompletedTask;
         }
     }

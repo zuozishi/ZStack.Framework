@@ -25,6 +25,8 @@
     <PackageVersion Include="Hangfire.AspNetCore" Version="1.8.25" />
     <PackageVersion Include="Hangfire.InMemory" Version="$(HangfireInMemoryVersion)" />
     <PackageVersion Include="Serilog" Version="4.4.2" />
+    <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.2" />
+    <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
     <PackageVersion Include="Serilog.Extensions.Hosting" Version="$(SerilogHostingVersion10)" Condition="'$(TargetFramework)' == 'net10.0'" />
     <PackageVersion Include="Serilog.Extensions.Hosting" Version="$(SerilogHostingVersion11)" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Hangfire.SqlServer" Version="1.8.25" />

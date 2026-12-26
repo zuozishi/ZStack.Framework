@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ZStack.Logging.Serilog",
+  "type": "object",
+  "required": ["Serilog"],
+  "properties": {
+    "Serilog": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "MinimumLevel": {
+          "oneOf": [
+            { "$ref": "#/$defs/level" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "Default": { "$ref": "#/$defs/level" },
+                "Override": { "type": "object", "additionalProperties": { "$ref": "#/$defs/level" } }
+              }
+            }
+          ]
+        },
+        "Using": { "type": "array", "items": { "enum": ["Serilog.Sinks.Console", "Serilog.Sinks.File"] } },
+        "Enrich": { "type": "array", "items": { "const": "FromLogContext" } },
+        "Properties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/text" } },
+        "SensitiveProperties": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "WriteTo": {
+          "oneOf": [
+            { "type": "array", "items": { "$ref": "#/$defs/output" } },
+            { "type": "object", "additionalProperties": { "$ref": "#/$defs/output" } }
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "level": { "enum": ["Verbose", "Debug", "Information", "Warning", "Error", "Fatal"] },
+    "text": { "type": "string", "pattern": "\\S" },
+    "output": {
+      "oneOf": [
+        { "const": "Console" },
+        {
+          "type": "object",
+          "required": ["Name"],
+          "additionalProperties": false,
+          "properties": {
+            "Name": { "enum": ["Console", "File"] },
+            "Args": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": { "$ref": "#/$defs/text" },
+                "rollingInterval": { "enum": ["Infinite", "Year", "Month", "Day", "Hour", "Minute"] },
+                "formatter": { "enum": ["Json", "Serilog.Formatting.Json.JsonFormatter, Serilog"] },
+                "outputTemplate": { "$ref": "#/$defs/text" },
+                "restrictedToMinimumLevel": { "$ref": "#/$defs/level" }
+              },
+              "not": { "required": ["formatter", "outputTemplate"] }
+            }
+          },
+          "if": { "properties": { "Name": { "const": "File" } } },
+          "then": { "required": ["Args"], "properties": { "Args": { "required": ["path"] } } },
+          "else": { "properties": { "Args": { "not": { "anyOf": [{ "required": ["path"] }, { "required": ["rollingInterval"] }] } } } }
+        }
+      ]
+    }
+  }
+}

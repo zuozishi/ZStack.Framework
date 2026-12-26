@@ -21,6 +21,9 @@
     <!--#if (EnableQingTui) -->
     <PackageReference Include="ZStack.QingTui" Version="[__ZSTACK__]" />
     <!--#endif -->
+    <!--#if (UseSerilog) -->
+    <PackageReference Include="ZStack.Logging.Serilog" Version="[__ZSTACK__]" />
+    <!--#endif -->
     <!--#if (EnableOpenTelemetry) -->
     <PackageReference Include="ZStack.OpenTelemetry" Version="[__ZSTACK__]" />
     <!--#endif -->
@@ -37,11 +40,6 @@
     <!--#endif -->
     <!--#if (HangfireSerilog) -->
     <PackageReference Include="ZStack.Hangfire.Serilog" Version="[__ZSTACK__]" />
-    <!--#if (Framework == "net10.0") -->
-    <PackageReference Include="Serilog.Extensions.Hosting" Version="__SERILOG10__" />
-    <!--#else -->
-    <PackageReference Include="Serilog.Extensions.Hosting" Version="__SERILOG11__" />
-    <!--#endif -->
     <!--#endif -->
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!--#endif -->

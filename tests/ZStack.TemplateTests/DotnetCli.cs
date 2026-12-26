@@ -86,6 +86,7 @@ internal sealed class DotnetCli(string root)
             CreateNoWindow = true,
             WorkingDirectory = directory,
             RedirectStandardOutput = true,
+            StandardOutputEncoding = Encoding.UTF8,
             RedirectStandardError = true
         };
         foreach (var argument in arguments)
@@ -116,6 +117,7 @@ internal sealed class DotnetCli(string root)
         start.Environment.Remove("ConnectionStrings__Jobs");
         start.Environment.Remove("ConnectionStrings__Cache");
         foreach (var key in start.Environment.Keys.Where(key =>
+            key.StartsWith("Serilog__", StringComparison.OrdinalIgnoreCase) ||
             key.StartsWith("Cache__", StringComparison.OrdinalIgnoreCase) ||
             key.StartsWith("Hangfire__", StringComparison.OrdinalIgnoreCase) ||
             key.StartsWith("QingTuiClient__", StringComparison.OrdinalIgnoreCase)).ToArray())

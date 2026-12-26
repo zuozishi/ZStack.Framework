@@ -16,6 +16,10 @@
       "longName": "qingtui",
       "shortName": "qt"
     },
+    "EnableSerilog": {
+      "longName": "serilog",
+      "shortName": "sl"
+    },
     "EnableOpenTelemetry": {
       "longName": "opentelemetry",
       "shortName": "otel"

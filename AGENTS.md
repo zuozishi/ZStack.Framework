@@ -8,6 +8,7 @@
 - `src/ZStack.AspNetCore` 提供可选的 Problem Details 处理，应用自行组织路由和授权。
 - `src/ZStack.Caching` 提供 JSON 通用缓存与独立内存后端，`src/ZStack.Caching.Redis` 提供可选共享后端。仅使用本机专用实例进行 [Redis 联调](README.md#通用缓存示例与联调)。缓存诊断使用 ActivitySource 和 Meter，禁止把键、值、前缀和连接写入遥测。
 - `src/ZStack.SqlSugar` 提供按作用域隔离的数据访问。示例和测试显式引用 SQLite 驱动，运行时不执行结构或种子变更。实体赋值和慢 SQL 按数据源启用。
+- `src/ZStack.Logging.Serilog` 由宿主显式选择，支持文本和 JSON 输出。标准示例与 [Schema](schemas/serilog.schema.json) 一起验证。仅将脱敏后的事件转发给任务控制台等接收器，避免修改静态 `Log.Logger`。
 - `src/ZStack.OpenTelemetry` 负责运行时与 HTTP 客户端指标、追踪和可选 OTLP 导出，`src/ZStack.OpenTelemetry.AspNetCore` 单独提供入站探针。联调使用本机接收端。业务包只用 ActivitySource 和 Meter，不依赖遥测 SDK。参见 [OpenTelemetry](README.md#opentelemetry-示例与联调)。
 - `src/ZStack.Hangfire` 负责调度、显式周期登记和可选执行服务器。存储由宿主选择。`src/ZStack.Hangfire.Console` 提供可选的原生进度条和作用域工厂。`src/ZStack.Hangfire.AspNetCore` 单独提供带授权的 Dashboard。`src/ZStack.Hangfire.Redis`、`src/ZStack.Hangfire.PostgreSql` 和 `src/ZStack.Hangfire.SqlServer` 分别提供持久化存储，`src/ZStack.Hangfire.Serilog` 将任务日志写入当前执行的控制台。两个模板默认关闭 Hangfire。离线使用内存存储，Redis、PostgreSQL 和 SQL Server 联调仅连接本机专用测试实例，参见 [Hangfire 联调](README.md#hangfire-示例与联调)。
 - `src/ZStack.Messaging.EasyNetQ` 提供 RabbitMQ 连接和显式订阅。普通测试离线运行。配置 `ZSTACK_TEST_RABBITMQ_PORT` 后仅在本机专用虚拟主机 `zstack_test_bus` 测试，参见 [EventBus 联调](README.md#eventbus-示例与联调)。

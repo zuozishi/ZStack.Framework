@@ -1,6 +1,7 @@
 <Project>
   <!-- 只有 eng/verify.ps1 的第二次构建使用此文件，不影响日常项目引用。 -->
   <ItemGroup>
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Logging.Serilog'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Caching'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Caching.Redis'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.QingTui'))" />

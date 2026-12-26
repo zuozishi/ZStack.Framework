@@ -8,6 +8,7 @@
 | [ZStack.AspNetCore](src/ZStack.AspNetCore/README.md) | `services.AddZStackProblemDetails()` | 处理未捕获异常和 MVC 模型验证失败，保留应用返回的状态码与正文 |
 | [ZStack.Caching](src/ZStack.Caching/README.md) | `services.AddZStackMemoryCache(section)` | JSON 快照、过期策略、回源合并、内存缓存和键搜索 |
 | [ZStack.Caching.Redis](src/ZStack.Caching.Redis/README.md) | `services.AddZStackRedisCache(connection, section)` | 独立前缀和连接，跨宿主共享、原子写入与续期、游标扫描 |
+| [ZStack.Logging.Serilog](src/ZStack.Logging.Serilog/README.md) | `services.AddZStackSerilog(builder.Configuration)` | 结构化控制台与文件日志、敏感字段脱敏、追踪关联 |
 | [ZStack.OpenTelemetry](src/ZStack.OpenTelemetry/README.md) | `services.AddZStackOpenTelemetry(builder.Configuration)` | 通用宿主的指标、追踪、采样与可选 OTLP 导出 |
 | [ZStack.OpenTelemetry.AspNetCore](src/ZStack.OpenTelemetry.AspNetCore/README.md) | `.AddZStackAspNetCoreInstrumentation()` | Web 入站请求指标和追踪 |
 | [ZStack.SqlSugar](src/ZStack.SqlSugar/README.md) | `services.AddZStackSqlSugar(section)` | 默认库和命名库、仓储、事务、分页、实体审计和慢 SQL 诊断 |
@@ -47,6 +48,8 @@ dotnet new zstack-console -n ImportJob --no-update-check
 dotnet new zstack-webapi -n Orders.Api -f net11.0 --directory-config --no-update-check
 ```
 
+两个模板都可用 [`--serilog`](templates/README.md#选配-serilog) 启用通用日志。`--hangfire-serilog` 同时接入任务控制台。
+
 ## 开发和验证
 
 在仓库根目录使用 [global.json](global.json) 指定范围内的 .NET 11 SDK。双目标测试需要安装 .NET 和 ASP.NET Core 10、11 运行时。
@@ -73,6 +76,15 @@ pwsh -NoProfile -File ./eng/verify.ps1
 dotnet run --project samples/Console -f net10.0
 dotnet run --project samples/Console -f net11.0 -- --Import:BatchSize=250
 ```
+
+## Serilog 日志示例
+
+```powershell
+dotnet run --project samples/SerilogDemo -c Release -f net10.0
+dotnet test tests/ZStack.Logging.Serilog.Tests -c Release
+```
+
+[示例](samples/SerilogDemo/Program.cs)输出两条共用 TraceId 和批次号的 JSON 日志。联系人与令牌应显示为 `[REDACTED]`，异常仅记录类型。通用日志独立于 Web、任务和遥测包。参见[配置与接入](src/ZStack.Logging.Serilog/README.md)和[迁移指南](docs/migration/Serilog.md)。
 
 ## Web API 示例
 

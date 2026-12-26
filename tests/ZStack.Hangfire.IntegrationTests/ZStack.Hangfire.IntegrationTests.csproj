@@ -12,6 +12,6 @@
     <ProjectReference Include="../../src/ZStack.Hangfire.PostgreSql/ZStack.Hangfire.PostgreSql.csproj" />
     <ProjectReference Include="../../src/ZStack.Hangfire.Serilog/ZStack.Hangfire.Serilog.csproj" />
     <PackageReference Include="Hangfire.InMemory" />
-    <PackageReference Include="Serilog.Extensions.Hosting" />
+    <ProjectReference Include="../../src/ZStack.Logging.Serilog/ZStack.Logging.Serilog.csproj" />
   </ItemGroup>
 </Project>

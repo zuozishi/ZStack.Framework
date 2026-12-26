@@ -13,6 +13,68 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task SerilogConsoleWritesOneStructuredEventPerOperation(bool background)
+    {
+        var name = background ? "Logging.Worker" : "Logging.Import";
+        var directory = await packages.GenerateAsync("zstack-console", name, false,
+            background ? ["--serilog", "--hangfire-serilog"] : ["--serilog"]);
+        if (background)
+        {
+            packages.CheckJobReferences(directory, "memory", true, false, "ZStack.Configuration");
+        }
+        else
+        {
+            packages.CheckReferences(directory, "ZStack.Configuration", "ZStack.Logging.Serilog");
+        }
+        var output = Path.Combine(directory, "published");
+        await packages.Dotnet.RunAsync(directory, "publish", "-c", "Release", "--no-restore", "-o", output);
+        var app = Path.Combine(output, name + ".dll");
+        var result = await packages.Dotnet.RunAsync(Path.GetDirectoryName(directory)!, app, "--Jobs:RunOnce=true",
+            "--Serilog:WriteTo:0:Name=Console", "--Serilog:WriteTo:0:Args:formatter=Json",
+            "--Serilog:Properties:Application=Import", "--Serilog:MinimumLevel:Override:Microsoft=Warning");
+        var records = result.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => JsonSerializer.Deserialize<JsonElement>(s)).ToArray();
+        var info = Assert.Single(records, e => e.GetProperty("MessageTemplate").GetString() ==
+            (background ? "Heartbeat {JobId} Succeeded" : "每批处理 {BatchSize} 条记录"));
+        var fields = info.GetProperty("Properties");
+        Assert.Equal("Import", fields.GetProperty("Application").GetString());
+        Assert.Equal("Program", fields.GetProperty("ShortSourceContext").GetString());
+        if (!background)
+        {
+            Assert.Equal(100, fields.GetProperty("BatchSize").GetInt32());
+            Assert.DoesNotContain("Microsoft.AspNetCore.App",
+                await File.ReadAllTextAsync(Path.Combine(output, name + ".runtimeconfig.json"), Token));
+        }
+    }
+
+    [Fact]
+    public async Task SerilogWebCorrelatesTheHttpTraceAndProtectsTheQueryInTheFile()
+    {
+        const string name = "Logging.Api";
+        var directory = await packages.GenerateAsync("zstack-webapi", name, false, "--serilog", "--opentelemetry");
+        packages.CheckReferences(Path.Combine(directory, "src"), "ZStack.AspNetCore", "ZStack.Logging.Serilog",
+            "ZStack.OpenTelemetry", "ZStack.OpenTelemetry.AspNetCore");
+        var output = Path.Combine(directory, "published");
+        await packages.Dotnet.RunAsync(directory, "publish", "src", "-c", "Release", "--no-restore", "-o", output);
+        const string trace = "ce8d7914cdb84e8698910d403010b427";
+        await packages.Dotnet.WithServerAsync(Path.Combine(output, name + ".dll"), async client =>
+        {
+            client.DefaultRequestHeaders.Add("traceparent", $"00-{trace}-1234567890abcdef-01");
+            var result = await client.GetFromJsonAsync<JsonElement>("/api/examples/telemetry?token=sample-private", Token);
+            Assert.Equal(trace, result.GetProperty("traceId").GetString());
+        }, "--Serilog:WriteTo:0:Name=Console", "--Serilog:WriteTo:1:Name=File",
+            "--Serilog:WriteTo:1:Args:path=logs/web.jsonl", "--Serilog:WriteTo:1:Args:formatter=Json");
+        using var stream = File.Open(Path.Combine(output, "logs", "web.jsonl"), FileMode.Open,
+            FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+        var log = await reader.ReadToEndAsync(Token);
+        Assert.DoesNotContain("sample-private", log);
+        Assert.Contains(trace, log);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task TelemetryConsoleUsesAnIndependentRuntime(bool qingTui)
     {
         var name = qingTui ? "Messaging.Trace" : "Import.Trace";

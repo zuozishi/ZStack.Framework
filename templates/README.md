@@ -32,6 +32,15 @@ dotnet new zstack-webapi -n Messaging.Api --qingtui
 
 同时传入 `--qingtui --opentelemetry` 即可[追踪轻推调用](../docs/migration/QingTui.md#追踪轻推调用)，无需再配置追踪源名称。
 
+## 选配 Serilog
+
+在两个模板中加 `--serilog` 即可启用脱敏的结构化日志。默认使用文本控制台，配置文件、JSON 格式及日志级别见 [SERILOG.md](Serilog/SERILOG.md)。`--hangfire-serilog` 会复用通用日志管道并把当前任务的消息写到任务控制台。启用通用日志的项目可以独立选择是否启用 Hangfire 或 OpenTelemetry。
+
+```powershell
+dotnet new zstack-console -n Import.Worker --serilog
+dotnet new zstack-webapi -n Orders.Api --serilog --opentelemetry
+```
+
 ## 选配 OpenTelemetry
 
 两个模板可加 `--opentelemetry`。Console 为导入批次记录跨度和计数。Web API 增加入站请求探针与 `/api/examples/telemetry` 示例，返回当前 Trace ID。可与 Hangfire 组合使用。未提供 `OTEL_EXPORTER_OTLP_ENDPOINT` 时无网络导出。

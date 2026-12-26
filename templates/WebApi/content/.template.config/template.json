@@ -83,6 +83,17 @@
       "defaultValue": "false",
       "defaultIfOptionWithoutValue": "true"
     },
+    "EnableSerilog": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "启用宿主独立的 Serilog 结构化日志和敏感字段脱敏。",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
+    "UseSerilog": {
+      "type": "computed",
+      "value": "(EnableSerilog || HangfireSerilog)"
+    },
     "EnableOpenTelemetry": {
       "type": "parameter",
       "datatype": "bool",
@@ -151,6 +162,12 @@
   "sources": [
     {
       "modifiers": [
+        {
+          "condition": "(!UseSerilog)",
+          "exclude": [
+            "SERILOG.md"
+          ]
+        },
         {
           "condition": "(!DirectoryConfiguration)",
           "exclude": [

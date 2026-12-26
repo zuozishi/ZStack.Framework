@@ -2,6 +2,8 @@
 
 把当前任务执行期间的 Serilog 日志同步写入该次执行的 Hangfire.Console 记录。仅在 Worker 安装本包。它引用 `ZStack.Hangfire.Console` 和 `Serilog`，不会替换应用日志提供程序或修改静态 `Log.Logger`。
 
+使用 `ZStack.Logging.Serilog` 的应用可在注册任务存储和 `AddZStackHangfireSerilog()` 后调用 `builder.Services.AddZStackSerilog(builder.Configuration, (sp, sinks) => sinks.ZStackHangfire(sp))`。任务控制台和普通日志共用脱敏后的事件，省略下方的 `AddSerilog` 注册。
+
 ## 通用宿主
 
 以下示例另需 `Microsoft.Extensions.Hosting`、`Serilog.Extensions.Hosting` 和 `Hangfire.InMemory`。可按需换成 Redis、PostgreSQL 或 SQL Server。

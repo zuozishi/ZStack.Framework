@@ -17,6 +17,7 @@
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
     <None Include="../project.gitignore" Pack="true" PackagePath="content/.gitignore" />
+    <None Include="../Serilog/SERILOG.md" Pack="true" PackagePath="content/" />
     <None Include="../Hangfire/HANGFIRE.md" Pack="true" PackagePath="content/" />
     <None Include="../Caching/CACHE.md" Pack="true" PackagePath="content/" />
     <None Include="../QingTui/QINGTUI.md" Pack="true" PackagePath="content/" />
@@ -30,7 +31,7 @@
   <Target Name="PrepareTemplateProjects">
     <WriteLinesToFile
       File="$(IntermediateOutputPath)content/%(_TemplateProject.RecursiveDir)%(_TemplateProject.Filename).csproj"
-      Lines="$([System.IO.File]::ReadAllText('%(_TemplateProject.FullPath)').Replace('__ZSTACK__', '$(PackageVersion)').Replace('__HOST10__', '$(ExtensionsVersion10)').Replace('__HOST11__', '$(ExtensionsVersion11)').Replace('__MEMORY__', '$(HangfireInMemoryVersion)').Replace('__SERILOG10__', '$(SerilogHostingVersion10)').Replace('__SERILOG11__', '$(SerilogHostingVersion11)').Replace('__TESTSDK__', '$(TestSdkVersion)').Replace('__XUNIT__', '$(XunitVersion)').Replace('__RUNNER__', '$(XunitRunnerVersion)'))"
+      Lines="$([System.IO.File]::ReadAllText('%(_TemplateProject.FullPath)').Replace('__ZSTACK__', '$(PackageVersion)').Replace('__HOST10__', '$(ExtensionsVersion10)').Replace('__HOST11__', '$(ExtensionsVersion11)').Replace('__MEMORY__', '$(HangfireInMemoryVersion)').Replace('__TESTSDK__', '$(TestSdkVersion)').Replace('__XUNIT__', '$(XunitVersion)').Replace('__RUNNER__', '$(XunitRunnerVersion)'))"
       Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <None Include="$(IntermediateOutputPath)content/%(_TemplateProject.RecursiveDir)%(_TemplateProject.Filename).csproj"

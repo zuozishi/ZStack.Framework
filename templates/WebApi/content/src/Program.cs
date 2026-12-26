@@ -9,6 +9,12 @@ using ZStack.Caching;
 #if (CacheRedis)
 using ZStack.Caching.Redis;
 #endif
+#if (UseSerilog)
+using ZStack.Logging.Serilog;
+#endif
+#if (HangfireSerilog)
+using ZStack.Hangfire.Serilog;
+#endif
 #if (EnableOpenTelemetry)
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
@@ -25,6 +31,12 @@ using ZStack.Configuration;
 using ZStack.QingTui;
 #endif
 
+#if (UseSerilog)
+if (Console.IsOutputRedirected)
+{
+    Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+}
+#endif
 var builder = OrdersApplication.CreateBuilder(args);
 #if (CacheRedis)
 builder.Services.AddZStackRedisCache(builder.Configuration.GetConnectionString("Cache")
@@ -110,6 +122,11 @@ public static class OrdersApplication
         builder.Services.AddAuthorization(options => options.AddPolicy("Jobs.Read",
             policy => policy.RequireAuthenticatedUser().RequireRole("JobReader")));
         builder.Services.AddAntiforgery();
+#endif
+#if (HangfireSerilog)
+        builder.Services.AddZStackSerilog(builder.Configuration, (sp, sinks) => sinks.ZStackHangfire(sp));
+#elif (UseSerilog)
+        builder.Services.AddZStackSerilog(builder.Configuration);
 #endif
         builder.Services.AddControllers();
         builder.Services.AddZStackProblemDetails();

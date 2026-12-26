@@ -15,6 +15,12 @@ using ZStack.Caching;
 using ZStack.Caching.Redis;
 #endif
 using ZStack.Configuration;
+#if (UseSerilog)
+using ZStack.Logging.Serilog;
+#endif
+#if (HangfireSerilog)
+using ZStack.Hangfire.Serilog;
+#endif
 #if (EnableOpenTelemetry)
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
@@ -27,6 +33,12 @@ using ZStack.OpenTelemetry;
 using ZStack.QingTui;
 #endif
 
+#if (UseSerilog)
+if (Console.IsOutputRedirected)
+{
+    Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+}
+#endif
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
     Args = args,
@@ -34,6 +46,11 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 });
 
 builder.AddZStackDirectoryDefaults();
+#if (HangfireSerilog)
+builder.Services.AddZStackSerilog(builder.Configuration, (sp, sinks) => sinks.ZStackHangfire(sp));
+#elif (UseSerilog)
+builder.Services.AddZStackSerilog(builder.Configuration);
+#endif
 #if (CacheRedis)
 builder.Services.AddZStackRedisCache(builder.Configuration.GetConnectionString("Cache")
     ?? throw new InvalidOperationException("请提供 ConnectionStrings__Cache 和 Cache__Prefix。"),

@@ -47,6 +47,7 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         $jobPostgres = $name -eq 'ZStack.Hangfire.PostgreSql' -or 'ZStack.Hangfire.PostgreSql' -in $expected
         $jobRedis = $name -eq 'ZStack.Hangfire.Redis' -or 'ZStack.Hangfire.Redis' -in $expected
         $jobSerilog = $name -eq 'ZStack.Hangfire.Serilog' -or 'ZStack.Hangfire.Serilog' -in $expected
+        $logging = $name -eq 'ZStack.Logging.Serilog' -or 'ZStack.Logging.Serilog' -in $expected
         $memory = $name -in 'ZStack.OpenTelemetry.Tests', 'HangfireDemo', 'ZStack.Hangfire.Tests', 'ZStack.Hangfire.AspNetCore.Tests', 'ZStack.Hangfire.IntegrationTests'
         $qtRedis = $name -eq 'ZStack.QingTui.Redis' -or 'ZStack.QingTui.Redis' -in $expected
         $qtWeb = $name -eq 'ZStack.QingTui.AspNetCore' -or 'ZStack.QingTui.AspNetCore' -in $expected
@@ -66,8 +67,8 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
                 !($jobSqlServer -and $_ -match '^(Hangfire\.SqlServer|Azure\.Core|Azure\.Identity)/') -and
                 !($jobPostgres -and $_ -match '^(Hangfire\.PostgreSql|Npgsql|Dapper|Dapper\.AOT)/') -and
                 !($jobRedis -and $_ -like 'Hangfire.Redis.StackExchange/*') -and
-                !($jobSerilog -and $_ -like 'Serilog/*') -and
-                !($name -eq 'ZStack.Hangfire.IntegrationTests' -and $_ -match '^Serilog\.Extensions\.(Hosting|Logging)/') -and
+                !(($jobSerilog -or $logging) -and $_ -like 'Serilog/*') -and
+                !($logging -and $_ -match '^Serilog\.(Extensions\.(Hosting|Logging)|Sinks\.(Console|File))/') -and
                 !($sql -and $_ -match $sqlPackages) -and
                 !($telemetry -and $_ -match '^OpenTelemetry(\.Api(\.ProviderBuilderExtensions)?|\.Extensions\.Hosting|\.Exporter\.OpenTelemetryProtocol|\.Instrumentation\.(Runtime|Http))?/') -and
                 !($telemetryWeb -and $_ -like 'OpenTelemetry.Instrumentation.AspNetCore/*') -and
@@ -88,7 +89,10 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
             'OpenTelemetry.Instrumentation.AspNetCore' = $telemetryWeb
             'Hangfire.PostgreSql' = $jobPostgres
             'Hangfire.Redis.StackExchange' = $jobRedis
-            'Serilog' = $jobSerilog
+            'Serilog' = ($jobSerilog -or $logging)
+            'Serilog.Extensions.Hosting' = $logging
+            'Serilog.Sinks.Console' = $logging
+            'Serilog.Sinks.File' = $logging
         }
         foreach ($provider in $adapters.Keys) {
             $installed = @($dependencies.Keys | Where-Object { $_ -like "$provider/*" }).Count -gt 0
@@ -227,7 +231,7 @@ try {
     $projects = ([xml](Get-Content -Raw $solution)).SelectNodes('/Solution/Folder/Project').Path
     $tests = @($projects | Where-Object { $_ -like 'tests/*.csproj' })
     if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
-    $libraries = @('ZStack.Caching', 'ZStack.Caching.Redis',
+    $libraries = @('ZStack.Caching', 'ZStack.Caching.Redis', 'ZStack.Logging.Serilog',
         'ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore',
         'ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis',
         'ZStack.QingTui', 'ZStack.QingTui.AspNetCore', 'ZStack.QingTui.Redis',
@@ -251,6 +255,9 @@ try {
     }
     if (!(Test-Json -Json (Get-Content -Raw 'samples/CacheDemo/appsettings.json') -SchemaFile 'schemas/cache.schema.json')) {
         throw 'CacheDemo 配置与 Schema 不一致。'
+    }
+    if (!(Test-Json -Json (Get-Content -Raw 'samples/SerilogDemo/appsettings.json') -SchemaFile 'schemas/serilog.schema.json')) {
+        throw 'SerilogDemo 配置与 Schema 不一致。'
     }
     if (!(Test-Json -Json (Get-Content -Raw 'samples/OpenTelemetryDemo/appsettings.json') -SchemaFile 'schemas/opentelemetry.schema.json')) {
         throw 'OpenTelemetry 示例配置与 Schema 不一致。'
@@ -337,6 +344,9 @@ try {
     Test-ZStackConsumer $build 'WebApi' $version $targets @('ZStack.AspNetCore')
     Test-ZStackConsumer $build 'ZStack.Configuration.Tests' $version $targets @('ZStack.Configuration')
     Test-ZStackConsumer $build 'ZStack.AspNetCore.Tests' $version $targets @('ZStack.Configuration', 'ZStack.AspNetCore')
+    Test-ZStackConsumer $build 'ZStack.Logging.Serilog' $version $targets @()
+    Test-ZStackConsumer $build 'ZStack.Logging.Serilog.Tests' $version $targets @('ZStack.Logging.Serilog')
+    Test-ZStackConsumer $build 'SerilogDemo' $version $targets @('ZStack.Logging.Serilog')
     Test-ZStackConsumer $build 'ZStack.OpenTelemetry' $version $targets @()
     Test-ZStackConsumer $build 'ZStack.OpenTelemetry.AspNetCore' $version $targets @('ZStack.OpenTelemetry')
     Test-ZStackConsumer $build 'OpenTelemetryDemo' $version $targets @('ZStack.OpenTelemetry')
@@ -355,7 +365,7 @@ try {
     Test-ZStackConsumer $build 'ZStack.Hangfire.Serilog' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.Console')
     Test-ZStackConsumer $build 'ZStack.Hangfire.IntegrationTests' $version $targets @(
         'ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console',
-        'ZStack.Hangfire.Redis', 'ZStack.Hangfire.PostgreSql', 'ZStack.Hangfire.Serilog')
+        'ZStack.Hangfire.Redis', 'ZStack.Hangfire.PostgreSql', 'ZStack.Hangfire.Serilog', 'ZStack.Logging.Serilog')
     Test-ZStackConsumer $build 'ZStack.Hangfire.AspNetCore.Tests' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.Console', 'ZStack.Hangfire.AspNetCore')
     Test-ZStackConsumer $build 'HangfireDemo' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console')
     Test-ZStackConsumer $build 'ZStack.Messaging.EasyNetQ' $version $targets @()
@@ -411,6 +421,19 @@ try {
                 throw "EventBusDemo ($target) 消息收发验证失败。"
             }
         }
+        $serilogDemo = Join-Path $build "published/SerilogDemo/$target"
+        Invoke-ZStackDotnet publish 'samples/SerilogDemo/SerilogDemo.csproj' @consumer -f $target `
+            --no-build --no-restore -c Release -o $serilogDemo
+        $lines = @(Invoke-ZStackDotnet (Join-Path $serilogDemo 'SerilogDemo.dll'))
+        if ($lines.Count -ne 2 -or ($lines -match 'sample-private')) { throw "SerilogDemo ($target) 输出重复、缺失或包含敏感值。" }
+        $info, $warning = $lines | ForEach-Object { $_ | ConvertFrom-Json }
+        if ($info.Properties.BatchId -ne 42 -or $info.Properties.CustomerEmail -ne '[REDACTED]' -or
+            $info.Properties.ShortSourceContext -ne 'Program' -or $info.TraceId -notmatch '^[a-f0-9]{32}$' -or
+            $info.TraceId -ne $warning.TraceId -or $warning.Properties.AccessToken -ne '[REDACTED]' -or
+            $warning.Properties.ExceptionType -ne 'System.InvalidOperationException') {
+            throw "SerilogDemo ($target) 缺少作用域、关联标识或脱敏信息。"
+        }
+
         $telemetryDemo = Join-Path $build "published/OpenTelemetryDemo/$target"
         Invoke-ZStackDotnet publish 'samples/OpenTelemetryDemo/OpenTelemetryDemo.csproj' @consumer -f $target `
             -c Release --no-build --no-restore -o $telemetryDemo

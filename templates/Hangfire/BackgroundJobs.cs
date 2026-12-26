@@ -7,7 +7,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 #if (HangfireSerilog)
-using Serilog;
 using ZStack.Hangfire.Serilog;
 #endif
 using ZStack.Hangfire;
@@ -56,8 +55,6 @@ public static class BackgroundJobs
     {
 #if (HangfireSerilog)
         services.AddZStackHangfireSerilog();
-        services.AddSerilog((sp, logger) => logger.WriteTo.ZStackHangfire(sp),
-            preserveStaticLogger: true, writeToProviders: true);
 #else
         services.AddZStackHangfireConsole();
 #endif
