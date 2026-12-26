@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ZStack.Messaging.EasyNetQ 连接与投递设置",
+  "type": "object",
+  "required": ["EventBus"],
+  "properties": {
+    "EventBus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Hosts"],
+      "properties": {
+        "Prefix": { "type": "string", "minLength": 1, "maxLength": 255, "default": "default" },
+        "ErrorQueueName": { "type": "string", "minLength": 1, "maxLength": 248 },
+        "VirtualHost": { "type": "string", "minLength": 1, "maxLength": 255, "default": "/" },
+        "UserName": { "type": "string", "pattern": "\\S", "description": "启动前必须提供，可从环境变量注入。" },
+        "Password": { "type": "string", "minLength": 1, "writeOnly": true, "description": "启动前必须由机密配置提供。" },
+        "ClientName": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "Hosts": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["Host"],
+            "properties": {
+              "Host": { "type": "string", "minLength": 1, "description": "主机名或 IP 地址，不包含端口。" },
+              "Port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 5672 },
+              "Ssl": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "Enabled": { "type": "boolean", "default": false },
+                  "ServerName": { "type": "string", "minLength": 1 },
+                  "CheckCertificateRevocation": { "type": "boolean", "default": true }
+                }
+              }
+            }
+          }
+        },
+        "Timeout": { "$ref": "#/definitions/interval" },
+        "ConnectIntervalAttempt": { "$ref": "#/definitions/interval" },
+        "RequestedHeartbeat": { "$ref": "#/definitions/interval" },
+        "PrefetchCount": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 50 },
+        "ConsumerDispatcherConcurrency": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 1 },
+        "PublisherConfirms": { "type": "boolean", "default": true },
+        "PersistentMessages": { "type": "boolean", "default": true },
+        "MandatoryPublish": { "type": "boolean", "default": true },
+        "MaxRetries": { "type": "integer", "minimum": 0, "maximum": 10, "default": 2 },
+        "RetryDelay": { "type": "string", "pattern": "^00:(00:[0-5][0-9](\\.[0-9]{1,7})?|01:00)$", "default": "00:00:01" }
+      }
+    }
+  },
+  "definitions": {
+    "interval": {
+      "type": "string",
+      "description": "1 秒到 10 分钟，格式为 hh:mm:ss。",
+      "pattern": "^00:(00:(0[1-9]|[1-5][0-9])|0[1-9]:[0-5][0-9]|10:00)$"
+    }
+  }
+}

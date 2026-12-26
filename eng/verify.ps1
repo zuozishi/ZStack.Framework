@@ -41,11 +41,13 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         $tool = $name -eq 'ZStack.Database.Deploy'
         $deploy = $tool -or $name -in 'ZStack.Database.Deploy.Tests', 'ZStack.SqlSugar.IntegrationTests'
         $redis = $name -eq 'ZStack.Ids.Redis' -or 'ZStack.Ids.Redis' -in $expected
+        $messaging = $name -eq 'ZStack.Messaging.EasyNetQ' -or 'ZStack.Messaging.EasyNetQ' -in $expected
         $sql = $tool -or 'ZStack.SqlSugar' -in $expected -or $name -in 'ZStack.SqlSugar', 'DeploymentModels'
         $sqlPackages = '^(SqlSugarCoreNoDrive|SystemCommon|Azure\.Core|Azure\.Identity|Newtonsoft\.Json|SQLite|SQLitePCLRaw\.[^/]+)/'
         $extra = $dependencies.Keys | Where-Object {
             $_ -notmatch '^(Microsoft|System|xunit)\.' -and ($_ -split '/')[0] -notin $expected -and
                 !($sql -and $_ -match $sqlPackages) -and
+                !($messaging -and $_ -match '^(EasyNetQ|RabbitMQ\.Client)/') -and
                 !($redis -and $_ -match '^(StackExchange\.Redis|Pipelines\.Sockets\.Unofficial)/') -and
                 !($deploy -and $_ -match '^(Npgsql|MySqlConnector|Oracle\.ManagedDataAccess\.Core)/') -and
                 !($name -eq 'ZStack.Database.Deploy.Tests' -and $_ -like 'ZStack.Database.Deploy/*')
@@ -56,6 +58,10 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         }
         $hasRedis = @($dependencies.Keys | Where-Object { $_ -like 'StackExchange.Redis/*' }).Count -gt 0
         if ($hasRedis -ne $redis) { throw "$name ($target) 的 Redis 依赖与预期不符。" }
+        foreach ($client in 'EasyNetQ', 'RabbitMQ.Client') {
+            $installed = @($dependencies.Keys | Where-Object { $_ -like "$client/*" }).Count -gt 0
+            if ($installed -ne $messaging) { throw "$name ($target) 的 $client 依赖与预期不符。" }
+        }
         if ($extra) { throw "$name ($target) 引入了额外依赖 $extra" }
         $frameworks = $assets.project.frameworks[$target].frameworkReferences.Keys
         if ('ZStack.AspNetCore' -notin $expected -and 'Microsoft.AspNetCore.App' -in $frameworks) {
@@ -177,7 +183,7 @@ try {
     $projects = ([xml](Get-Content -Raw $solution)).SelectNodes('/Solution/Folder/Project').Path
     $tests = @($projects | Where-Object { $_ -like 'tests/*.csproj' })
     if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
-    $libraries = @('ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis')
+    $libraries = @('ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis', 'ZStack.Messaging.EasyNetQ')
     $templates = @('ConsoleApp', 'WebApi')
     $props = [xml](Get-Content -Raw 'Directory.Build.props')
     $targets = $props.Project.PropertyGroup.TargetFrameworks.Split(';')
@@ -187,6 +193,18 @@ try {
     $build = Join-Path $PWD "artifacts/consumers/$run"
     $packages = Join-Path $build 'packages'
 
+    $rabbit = ![string]::IsNullOrWhiteSpace($env:ZSTACK_TEST_RABBITMQ_PORT)
+    $eventConfig = Get-Content -Raw 'samples/EventBusDemo/appsettings.json'
+    if (!(Test-Json -Json $eventConfig -SchemaFile 'schemas/eventbus.schema.json')) {
+        throw 'EventBus 示例配置与 Schema 不一致。'
+    }
+    if ($rabbit) {
+        $targetBus = ($eventConfig | ConvertFrom-Json).EventBus
+        if ($targetBus.Hosts.Count -ne 1 -or $targetBus.Hosts[0].Host -cne '127.0.0.1' -or
+            $targetBus.VirtualHost -cne 'zstack_test_bus' -or $targetBus.Prefix -cne 'zstack-demo') {
+            throw 'EventBus 示例只允许本机专用测试虚拟主机。'
+        }
+    }
     $demoConfig = Get-Content -Raw 'samples/SqlSugarDemo/appsettings.json'
     if (!(Test-Json -Json $demoConfig -SchemaFile 'schemas/sqlsugar.schema.json')) {
         throw 'SqlSugar 示例配置与 Schema 不一致。'
@@ -237,6 +255,9 @@ try {
     Test-ZStackConsumer $build 'ZStack.Configuration.Tests' $version $targets @('ZStack.Configuration')
     Test-ZStackConsumer $build 'ZStack.AspNetCore.Tests' $version $targets @('ZStack.Configuration', 'ZStack.AspNetCore')
     Test-ZStackConsumer $build 'ZStack.SqlSugar' $version $targets @()
+    Test-ZStackConsumer $build 'ZStack.Messaging.EasyNetQ' $version $targets @()
+    Test-ZStackConsumer $build 'EventBusDemo' $version $targets @('ZStack.Messaging.EasyNetQ')
+    Test-ZStackConsumer $build 'ZStack.Messaging.EasyNetQ.Tests' $version $targets @('ZStack.Messaging.EasyNetQ')
     Test-ZStackConsumer $build 'SqlSugarDemo' $version $targets @('ZStack.SqlSugar')
     Test-ZStackConsumer $build 'ZStack.SqlSugar.Tests' $version $targets @('ZStack.SqlSugar')
     Test-ZStackConsumer $build 'ZStack.Ids' $version $targets @()
@@ -250,6 +271,15 @@ try {
     Invoke-ZStackDotnet build $solution @consumer -c Release --no-restore
 
     foreach ($target in $targets) {
+        if ($rabbit) {
+            $eventDemo = Join-Path $build "published/EventBusDemo/$target"
+            Invoke-ZStackDotnet publish 'samples/EventBusDemo/EventBusDemo.csproj' @consumer -f $target `
+                -c Release --no-build --no-restore -o $eventDemo
+            $output = Invoke-ZStackDotnet (Join-Path $eventDemo 'EventBusDemo.dll')
+            if ($output -notcontains 'EventBusDemo | published=1 received=1') {
+                throw "EventBusDemo ($target) 消息收发验证失败。"
+            }
+        }
         $demo = Join-Path $build "published/SqlSugarDemo/$target"
         Invoke-ZStackDotnet publish 'samples/SqlSugarDemo/SqlSugarDemo.csproj' @consumer -f $target `
             -c Release --no-build --no-restore -o $demo
@@ -284,6 +314,10 @@ try {
             $counts = $report.TestRun.ResultSummary.Counters
             if ([int]$counts.executed -lt 1 -or [int]$counts.passed -ne [int]$counts.total) {
                 throw "$name ($target) 存在未执行或未通过的测试。"
+            }
+            if ($name -eq 'ZStack.Messaging.EasyNetQ.Tests' -and $rabbit) {
+                $deliveries = $report.TestRun.Results.UnitTestResult.testName -match 'RabbitMqTests.*rabbit-'
+                if (@($deliveries).Count -lt 8) { throw "$name ($target) 缺少 RabbitMQ 实库用例。" }
             }
             if ($name -eq 'ZStack.Ids.Tests' -and ![string]::IsNullOrWhiteSpace($env:ZSTACK_TEST_REDIS)) {
                 $leaseCases = $report.TestRun.Results.UnitTestResult.testName -match 'RedisIntegrationTests.*redis-'

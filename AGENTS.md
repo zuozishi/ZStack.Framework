@@ -7,6 +7,7 @@
 - `src/ZStack.Configuration` 提供目录默认值，独立于 Web 宿主。
 - `src/ZStack.AspNetCore` 提供可选的 Problem Details 处理，应用自行组织路由和授权。
 - `src/ZStack.SqlSugar` 提供按作用域隔离的数据访问。示例和测试显式引用 SQLite 驱动，运行时不执行结构或种子变更。实体赋值和慢 SQL 按数据源启用。
+- `src/ZStack.Messaging.EasyNetQ` 提供 RabbitMQ 连接和显式订阅。普通测试离线运行。配置 `ZSTACK_TEST_RABBITMQ_PORT` 后仅在本机专用虚拟主机 `zstack_test_bus` 测试，参见 [EventBus 联调](README.md#eventbus-示例与联调)。
 - `src/ZStack.Ids` 提供独立雪花发号，`src/ZStack.Ids.Redis` 提供可选的 WorkerId 租约。SqlSugar 只通过宿主提供的委托获取长整型主键。
 - `tools/ZStack.Database.Deploy` 打包为独立的 `zstack-db` 工具。`status` 和 `plan` 仅读取目标库，`apply` 显式迁移一个数据源。SQLite 试跑内存副本，服务端仅列出待执行版本。CodeFirst 使用可信 DLL 和显式类型创建新表，`AddColumns` 仅为已登记表追加普通可空列，`Seed` 支持按主键插入和指定列更新。其他结构变更走新 SQL 版本。验证部署变更使用临时数据库，已执行的脚本保持原样并通过新增版本升级。
 - `samples` 展示各个包的独立用法。`tests` 使用 xUnit v3，Web 测试仅监听本机动态端口。

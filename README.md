@@ -7,10 +7,11 @@
 | [ZStack.Configuration](src/ZStack.Configuration/README.md) | `builder.AddZStackDirectoryDefaults()` | 按环境合并 JSON 和 INI，补齐宿主缺少的配置键 |
 | [ZStack.AspNetCore](src/ZStack.AspNetCore/README.md) | `services.AddZStackProblemDetails()` | 处理未捕获异常和 MVC 模型验证失败，保留应用返回的状态码与正文 |
 | [ZStack.SqlSugar](src/ZStack.SqlSugar/README.md) | `services.AddZStackSqlSugar(section)` | 默认库和命名库、仓储、事务、分页、实体审计和慢 SQL 诊断 |
+| [ZStack.Messaging.EasyNetQ](src/ZStack.Messaging.EasyNetQ/README.md) | `services.AddZStackEasyNetQ(section)` | RabbitMQ 消息发布、显式订阅、作用域消费、重试和错误队列 |
 | [ZStack.Ids](src/ZStack.Ids/README.md) | `services.AddZStackIds(workerId: 17)` | 独立雪花 ID 生成器，节点编号由部署方独占分配 |
 | [ZStack.Ids.Redis](src/ZStack.Ids.Redis/README.md) | `services.AddZStackRedisIds(o => o.KeyPrefix = "orders:dev")` | 由宿主提供 Redis 连接，按租约分配并续期 WorkerId |
 
-Redis 适配包依赖 `ZStack.Ids`，其余四个包可独立使用。仅引用包不会注册服务、映射端点或加载配置。`0.0.0-local` 仅供本地验证。
+Redis 适配包依赖 `ZStack.Ids`，其余五个包可独立使用。仅引用包不会注册服务、映射端点或加载配置。`0.0.0-local` 仅供本地验证。
 
 ## 项目模板
 
@@ -38,7 +39,7 @@ dotnet test ZStack.Framework.slnx -c Release --no-build
 
 使用 PowerShell 7 运行与 CI 相同的检查。脚本先构建并打包，核对各目标的 DLL、PDB 和包说明。随后在独立缓存中还原本次生成的包，比较文件哈希，核对各示例、运行库与测试项目的包依赖，并发布和运行 SQLite 示例。只有显式引用 Redis 适配包的项目才会引入 Redis 客户端。最后针对这些包逐项目、逐目标运行测试，任一组未执行用例即报错。
 
-模板测试会在临时目录安装本次打出的模板，在两个目标框架上生成控制台、最小 Web 和带目录配置的 Web 项目。测试覆盖还原、运行、发布和从其他工作目录启动。测试报告位于 `artifacts/results`。部署验证在隔离目录安装本次打包的工具，试跑主库升级、种子更新、重复执行、租户分表、实体建表、增量加列和强类型种子。验证通过后，五个运行库、符号包、两个模板包和部署工具包写入 `artifacts/packages`。脚本不会发布包。
+模板测试会在临时目录安装本次打出的模板，在两个目标框架上生成控制台、最小 Web 和带目录配置的 Web 项目。测试覆盖还原、运行、发布和从其他工作目录启动。测试报告位于 `artifacts/results`。部署验证在隔离目录安装本次打包的工具，试跑主库升级、种子更新、重复执行、租户分表、实体建表、增量加列和强类型种子。验证通过后，六个运行库、符号包、两个模板包和部署工具包写入 `artifacts/packages`。脚本不会发布包。
 
 ```powershell
 pwsh -NoProfile -File ./eng/verify.ps1
@@ -69,6 +70,21 @@ dotnet run --project samples/WebApi -f net10.0 -- --urls http://127.0.0.1:5080
 | `/api/orders/2` | 404，保留控制器的 NotFound 语义 |
 
 启用异常处理需要同时注册服务和调用 `app.UseExceptionHandler()`。认证、授权、OpenAPI、缓存、日志后端等由宿主选择。测试中的模拟身份仅存在于测试项目中。
+
+## EventBus 示例与联调
+
+[EventBusDemo](samples/EventBusDemo/Program.cs) 用独立宿主注册一个消费者，启动订阅后发布一条消息，等待匹配的回执再退出。使用本机回环地址上的临时 RabbitMQ，预先准备专用虚拟主机 `zstack_test_bus` 和在该虚拟主机上具备配置、写入和读取权限的测试用户。通过机密配置提供 `ZSTACK_TEST_RABBITMQ_USER` 和 `ZSTACK_TEST_RABBITMQ_PASSWORD`。
+
+```powershell
+$env:ZSTACK_TEST_RABBITMQ_PORT = '5672'
+dotnet run --project samples/EventBusDemo -c Release -f net10.0
+dotnet test tests/ZStack.Messaging.EasyNetQ.Tests -c Release
+pwsh -NoProfile -File ./eng/verify.ps1
+```
+
+示例输出 `EventBusDemo | published=1 received=1`。提供端口后，验收脚本会从当前 NuGet 包发布并运行示例，额外执行真实代理用例。测试使用随机前缀，示例使用固定前缀，均会在测试虚拟主机创建持久队列。未提供端口时默认测试与打包不需要 RabbitMQ。示例只使用随程序发布的 [JSON 配置](samples/EventBusDemo/appsettings.json) 和以上三个变量。
+
+生产接入见[包说明](src/ZStack.Messaging.EasyNetQ/README.md)、[配置 Schema](schemas/eventbus.schema.json)及[旧版迁移说明](docs/migration/EventBus.md)。两个模板默认均不依赖 RabbitMQ。
 
 ## SqlSugar 示例
 
@@ -126,6 +142,6 @@ pwsh -NoProfile -File ./eng/verify-runtime.ps1 -Provider PostgreSQL -Framework n
 - [模块边界与迁移](docs/architecture/模块边界与迁移.md) 记录旧包去向、调用替换和回退条件。
 - [原型验证与验收](docs/architecture/原型验证与验收.md) 列出各阶段验收要求。[旧版架构复盘](docs/review/架构复盘.md) 基于 `net10` 分支的 `9a794de`。
 
-消息、调度和轻推等集成仍在后续阶段。旧版依赖 `Inject()`、`UseZStackInject()` 或全局 `App` 的应用需要按迁移文档调整入口。
+调度和轻推等集成仍在后续阶段。旧版依赖 `Inject()`、`UseZStackInject()` 或全局 `App` 的应用需要按迁移文档调整入口。
 
 [MIT License](LICENSE) · [中文译文](LICENSE.zh)

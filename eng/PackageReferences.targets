@@ -6,6 +6,7 @@
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.SqlSugar'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Ids'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Ids.Redis'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Messaging.EasyNetQ'))" />
     <ProjectReference Remove="@(_Library)" />
     <PackageVersion Include="@(_Library->'%(Filename)')" Version="[$(Version)]" />
     <PackageReference Include="@(_Library->'%(Filename)')" />

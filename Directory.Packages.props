@@ -10,6 +10,7 @@
     <XunitRunnerVersion>3.1.5</XunitRunnerVersion>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="EasyNetQ" Version="8.1.11" />
     <PackageVersion Include="StackExchange.Redis" Version="2.8.31" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="$(ExtensionsVersion)" />
     <PackageVersion Include="SqlSugarCoreNoDrive" Version="5.1.4.222" />
