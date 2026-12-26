@@ -1,3 +1,9 @@
+#if (Hangfire)
+using Hangfire;
+using Hangfire.InMemory;
+using Hangfire.Storage;
+using ZStack.Hangfire;
+#endif
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -20,13 +26,19 @@ public sealed class OrdersApiTests : IAsyncLifetime
     {
         var builder = OrdersApplication.CreateBuilder([]);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
+#if (Hangfire)
+        // 测试使用独立内存存储，不连接应用配置的任务库。
+        builder.Services.AddZStackHangfire(_ => new InMemoryStorage()).AddHeartbeat();
+#endif
         builder.Services.AddAuthentication("Test")
             .AddScheme<AuthenticationSchemeOptions, TestAuthentication>("Test", null);
         builder.Services.AddAuthorization();
 
         _app = OrdersApplication.Build(builder);
+#if (!HangfireDashboard)
         _app.UseAuthentication();
         _app.UseAuthorization();
+#endif
         _app.MapGet("/protected", () => "ok").RequireAuthorization(policy => policy.RequireRole("reader"));
         _app.MapGet("/fault", Fail);
     }
@@ -41,6 +53,46 @@ public sealed class OrdersApiTests : IAsyncLifetime
         };
     }
 
+#if (Hangfire)
+    [Fact]
+    public async Task HeartbeatRunsInIsolatedStorage()
+    {
+        var manager = _app.Services.GetRequiredService<IRecurringJobManagerV2>();
+        using var connection = manager.Storage.GetConnection();
+        Assert.Equal(BackgroundJobs.HeartbeatId, Assert.Single(connection.GetRecurringJobs()).Id);
+        var id = manager.TriggerJob(BackgroundJobs.HeartbeatId);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        while (connection.GetStateData(id)?.Name != "Succeeded")
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+    }
+
+#endif
+#if (HangfireDashboard)
+    [Theory]
+    [InlineData(null, 401)]
+    [InlineData("reader", 403)]
+    [InlineData("JobReader", 200)]
+    public async Task OnlyJobReadersSeeRecurringJobs(string? role, int expected)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/hangfire/recurring");
+        if (role is not null)
+        {
+            request.Headers.Add("X-Test-Role", role);
+        }
+        using var response = await _client.SendAsync(request, Token);
+        Assert.Equal(expected, (int)response.StatusCode);
+        if (expected == 200)
+        {
+            var html = await response.Content.ReadAsStringAsync(Token);
+            Assert.Contains(BackgroundJobs.HeartbeatId, html);
+            Assert.DoesNotContain("/recurring/trigger", html);
+        }
+    }
+
+#endif
     [Fact]
     public async Task HealthAndOrderAreAvailable()
     {
@@ -100,6 +152,9 @@ public sealed class OrdersApiTests : IAsyncLifetime
     {
         var builder = OrdersApplication.CreateBuilder(["--Orders:DefaultStatus="]);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
+#if (HangfireDashboard)
+        builder.Services.AddZStackHangfire(_ => new InMemoryStorage()).AddHeartbeat();
+#endif
         await using var invalid = OrdersApplication.Build(builder);
         var error = await Assert.ThrowsAsync<OptionsValidationException>(() => invalid.StartAsync(Token));
         Assert.Contains("Orders:DefaultStatus", error.Message);

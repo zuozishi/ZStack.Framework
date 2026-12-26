@@ -8,6 +8,26 @@
 
 目标框架可选 `-f net10.0` 或 `-f net11.0`，默认 `net10.0`。使用 .NET 11 SDK 构建仓库。仅生成 .NET 10 应用时也可使用 .NET 10 SDK。
 
+## 选配 Hangfire
+
+两个模板默认均不引入 Hangfire。以下任一选项都会启用 Worker、五分钟心跳和任务进度条，只包含所选驱动。
+
+| 选项 | 行为 |
+|---|---|
+| `--hangfire` | 默认使用内存存储，适合本地试运行 |
+| `--hangfire-storage` | 选择 `memory`、`redis`、`postgresql` 或 `sqlserver` |
+| `--hangfire-serilog` | 将任务内日志写入该次执行的控制台 |
+| `--hangfire-dashboard` | 仅 Web API，映射只读 `/hangfire`。接入应用登录后，给查看者授予 `JobReader` 角色 |
+
+安装下方模板包后，可直接生成以下项目。
+
+```powershell
+dotnet new zstack-console -n Jobs.Worker --hangfire --hangfire-serilog
+dotnet new zstack-webapi -n Jobs.Api --hangfire-storage postgresql --hangfire-dashboard
+```
+
+持久化驱动从机密配置读取 `ConnectionStrings__Jobs`。关系库默认关闭自动建表。生成项目中的 [HANGFIRE.md](Hangfire/HANGFIRE.md) 说明了首次初始化、隔离前缀和 Schema 的设置。Console 运行 `dotnet run -- --Jobs:RunOnce=true` 可验证一次心跳。Web 项目测试使用独立内存存储。
+
 ## 1. 准备本地包
 
 在仓库根目录打开新的 PowerShell 7 会话。若已有本次验证通过的 `artifacts/packages`，可跳过第一条命令。

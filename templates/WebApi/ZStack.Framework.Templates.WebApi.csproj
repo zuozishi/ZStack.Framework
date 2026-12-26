@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="../Template.props" />
   <PropertyGroup>
-    <Description>zstack-webapi 控制器、健康检查、Problem Details、可选目录配置和端到端测试。</Description>
+    <Description>zstack-webapi 控制器、健康检查、Problem Details、端到端测试和可选的目录配置、Hangfire Worker、Serilog 任务日志与只读 Dashboard。</Description>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="../Hangfire/BackgroundJobs.cs;../Hangfire/appsettings.json" Pack="true" PackagePath="content/src/" />
+  </ItemGroup>
 </Project>

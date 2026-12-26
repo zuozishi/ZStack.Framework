@@ -8,7 +8,9 @@
 | `RegisterHangireJobs` 遍历 `IHangfireJob` 实例 | `AddZStackRecurringJob<T>(jobId, cron, timeZone, queue)`。登记端配置元数据，执行端按作用域解析具体类型 |
 | `HangfireJobBase<T>`、全局 `App`、`PerformingContext?` | 用构造函数注入业务服务和 `ILogger<T>`。实现 `IHangfireJob.RunAsync(PerformContext, CancellationToken)` |
 | `RecurringJob`、`BackgroundJob` 静态入口 | 注入 `IRecurringJobManager`、`IBackgroundJobClient`。需要触发并返回任务 ID 时使用 `IRecurringJobManagerV2.TriggerJob` |
-| MemoryStorage、Redis、PostgreSql 包 | 内存、Redis、PostgreSQL 使用原生存储工厂。SQL Server 可选 [ZStack.Hangfire.SqlServer](../../src/ZStack.Hangfire.SqlServer/README.md)。[心跳示例](../../samples/HangfireDemo/Program.cs)默认使用内存，可显式切换到 SQL Server |
+| MemoryStorage、Redis、PostgreSql 包 | 内存使用 `Hangfire.InMemory`。按需安装 [Redis](../../src/ZStack.Hangfire.Redis/README.md)、[PostgreSQL](../../src/ZStack.Hangfire.PostgreSql/README.md) 或 [SQL Server](../../src/ZStack.Hangfire.SqlServer/README.md) 存储包。自定义存储可继续使用 `AddZStackHangfire` 工厂 |
+| Serilog 任务日志 | [ZStack.Hangfire.Serilog](../../src/ZStack.Hangfire.Serilog/README.md) 提供 `AddZStackHangfireSerilog()` 和同步写入目标 `.WriteTo.ZStackHangfire(sp)` |
+| 模板心跳 | [Console 和 Web API 模板](../../templates/README.md#选配-hangfire)可选 Worker、持久化驱动和日志，Web API 还可生成只读 Dashboard |
 | `HangfireJobBase<T>.ProgressBarFactory` | 引用 [ZStack.Hangfire.Console](../../src/ZStack.Hangfire.Console/README.md)，调用 `AddZStackHangfireConsole()`，将 `Hangfire.Console.Extensions.IProgressBarFactory` 注入任务构造函数 |
 | 可选管理界面 | Web 应用引用 [ZStack.Hangfire.AspNetCore](../../src/ZStack.Hangfire.AspNetCore/README.md)，指定授权策略后映射。默认为只读 |
 
@@ -18,11 +20,11 @@
 
 将旧 `Hangfire:ConnectionString` 移到应用的机密配置，按选用的存储传给工厂。将 `MemoryStorage`、`Redis`、`PostgreSql` 专属字段移出 `Hangfire`，在工厂内映射到原生选项。逐项核对 Redis DB、前缀、不可见时间、PostgreSQL Schema 和初始化权限。保留 `Hangfire:Console` 的 `ExpireIn`、`FollowJobRetentionPolicy`、`PollInterval` 和三种颜色。旧文档里的 `FollowResult` 请改为 `FollowJobRetentionPolicy`。
 
-切换到 SQL Server 时，用 `AddZStackHangfireSqlServer(connection, section, configure)` 注册存储。连接串来自应用的机密配置。先在专用任务库初始化表，后续各进程使用同一库和 Schema，关闭自动建表。重新登记周期任务不会搬迁其他存储里的队列和历史记录。
+按存储类型选择 `AddZStackHangfireRedis`、`AddZStackHangfirePostgreSql` 或 `AddZStackHangfireSqlServer`。各入口都接受连接串、Hangfire 配置节和原生选项回调。Redis 连接由宿主管理，DB 默认取自连接串。关系库默认关闭自动建表，先在专用库单节点初始化，再用相同 Schema 连接。重新登记周期任务不会搬迁其他存储里的队列和历史记录。
 
-执行端和管理站点分别在存储注册之后调用 `AddZStackHangfireConsole()`。创建进度条与更新百分比仍使用 `bars.Create("导入")` 和 `bar.SetValue(50)`。任务捕获取消或失败时保留当前进度，重试会创建单独的进度记录。需要多个进度条时应分别命名。原生 `UseConsole()` 和 `AddHangfireConsoleExtensions()` 由集成入口替代，移除旧的重复注册。Serilog 和应用日志转发由应用按需配置。
+执行端和管理站点分别在存储注册之后调用 `AddZStackHangfireConsole()`。创建进度条与更新百分比仍使用 `bars.Create("导入")` 和 `bar.SetValue(50)`。任务捕获取消或失败时保留当前进度，重试会创建单独的进度记录。需要多个进度条时应分别命名。原生 `UseConsole()` 和 `AddHangfireConsoleExtensions()` 由集成入口替代，移除旧的重复注册。启用 Serilog 的 Worker 只需调用 `AddZStackHangfireSerilog()` 并配置写入目标。检查消息脱敏和任务保留期限。
 
-心跳示例保留 `zstack-template-heartbeat` 和 `*/5 * * * *`。旧基类默认使用机器本地时区，新版要求显式提供时区。示例选用 `Asia/Hong_Kong`，迁移时替换为原执行节点实际使用的时区，并在目标系统核对下一次执行时间。
+心跳示例保留 `zstack-template-heartbeat` 和 `*/5 * * * *`。旧基类默认使用机器本地时区，新版要求显式提供时区。独立示例选用 `Asia/Hong_Kong`，新模板选用 UTC。迁移时替换为原执行节点实际使用的时区，并在目标系统核对下一次执行时间。
 
 ## 切换与回退
 

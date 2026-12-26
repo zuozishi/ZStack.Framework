@@ -13,5 +13,26 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="__HOST11__" />
     <!--#endif -->
     <None Update="Configuration/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!--#if (Hangfire) -->
+    <PackageReference Include="ZStack.Hangfire.Console" Version="[__ZSTACK__]" />
+    <!--#if (HangfireStorage == "redis") -->
+    <PackageReference Include="ZStack.Hangfire.Redis" Version="[__ZSTACK__]" />
+    <!--#elseif (HangfireStorage == "postgresql") -->
+    <PackageReference Include="ZStack.Hangfire.PostgreSql" Version="[__ZSTACK__]" />
+    <!--#elseif (HangfireStorage == "sqlserver") -->
+    <PackageReference Include="ZStack.Hangfire.SqlServer" Version="[__ZSTACK__]" />
+    <!--#else -->
+    <PackageReference Include="Hangfire.InMemory" Version="__MEMORY__" />
+    <!--#endif -->
+    <!--#if (HangfireSerilog) -->
+    <PackageReference Include="ZStack.Hangfire.Serilog" Version="[__ZSTACK__]" />
+    <!--#if (Framework == "net10.0") -->
+    <PackageReference Include="Serilog.Extensions.Hosting" Version="__SERILOG10__" />
+    <!--#else -->
+    <PackageReference Include="Serilog.Extensions.Hosting" Version="__SERILOG11__" />
+    <!--#endif -->
+    <!--#endif -->
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!--#endif -->
   </ItemGroup>
 </Project>

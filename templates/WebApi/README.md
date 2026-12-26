@@ -5,3 +5,5 @@
 默认应用只引用 `ZStack.AspNetCore`。添加 `--directory-config` 可启用 `ZStack.Configuration` 并生成订单配置。还原源需包含对应版本的运行库及测试依赖。
 
 进入生成目录，运行 `dotnet test` 后执行 `dotnet run --project src -- --urls http://127.0.0.1:5080`。可访问 `/api/health` 和 `/api/orders/1`。测试使用本机动态端口，无需外部服务。
+
+添加 `--hangfire` 可启用后台任务和进度条。`--hangfire-storage memory|redis|postgresql|sqlserver` 选择存储，`--hangfire-serilog` 启用任务日志，`--hangfire-dashboard` 映射只读 `/hangfire`。任意一个选项即可启用后台任务。查看 Dashboard 需接入登录并授予 `JobReader` 角色。持久化存储通过 `ConnectionStrings__Jobs` 配置，关系库默认关闭自动建表。生成后参阅 `HANGFIRE.md`。

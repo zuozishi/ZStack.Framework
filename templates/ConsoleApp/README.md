@@ -3,3 +3,5 @@
 安装该模板包后运行 `dotnet new zstack-console -n ImportJob -f net10.0`。支持 `net10.0` 和 `net11.0`，默认选择 `net10.0`。
 
 还原源需包含对应版本的 `ZStack.Configuration` 和 Microsoft.Extensions.Hosting。进入生成目录后运行 `dotnet run -- --Import:BatchSize=250`。默认批量大小为 100，允许范围为 1 到 1000。应用在启动时校验配置，校验失败返回退出码 1。
+
+添加 `--hangfire` 可生成持续运行的后台任务和进度条。`--hangfire-storage memory|redis|postgresql|sqlserver` 选择存储，`--hangfire-serilog` 启用任务日志。任意一个选项即可启用后台任务。持久化存储通过 `ConnectionStrings__Jobs` 配置，关系库默认关闭自动建表。生成后参阅 `HANGFIRE.md`，可运行 `dotnet run -- --Jobs:RunOnce=true` 验证一次心跳。

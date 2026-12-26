@@ -8,6 +8,9 @@
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Ids.Redis'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Messaging.EasyNetQ'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.Redis'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.PostgreSql'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.Serilog'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.SqlServer'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.Console'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.AspNetCore'))" />

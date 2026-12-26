@@ -1,12 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- 两个目标共享同一 SQL Server 测试库，避免并发执行原生安装脚本。 -->
+  <PropertyGroup Condition="'$(ZSTACK_TEST_HANGFIRE_SQLSERVER_LOCALDB)' != '' or '$(ZSTACK_TEST_HANGFIRE_SQLSERVER_PORT)' != ''">
+    <TestTfmsInParallel>false</TestTfmsInParallel>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/ZStack.Hangfire/ZStack.Hangfire.csproj" />
     <ProjectReference Include="../../src/ZStack.Hangfire.SqlServer/ZStack.Hangfire.SqlServer.csproj" />
     <ProjectReference Include="../../src/ZStack.Hangfire.Console/ZStack.Hangfire.Console.csproj" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
-    <PackageReference Include="Hangfire.Redis.StackExchange" />
-    <PackageReference Include="StackExchange.Redis" />
-    <PackageReference Include="Hangfire.PostgreSql" />
-    <PackageReference Include="Npgsql" />
+    <ProjectReference Include="../../src/ZStack.Hangfire.Redis/ZStack.Hangfire.Redis.csproj" />
+    <ProjectReference Include="../../src/ZStack.Hangfire.PostgreSql/ZStack.Hangfire.PostgreSql.csproj" />
+    <ProjectReference Include="../../src/ZStack.Hangfire.Serilog/ZStack.Hangfire.Serilog.csproj" />
+    <PackageReference Include="Hangfire.InMemory" />
+    <PackageReference Include="Serilog.Extensions.Hosting" />
   </ItemGroup>
 </Project>

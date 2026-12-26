@@ -47,6 +47,58 @@
       "description": "从 Configuration 目录加载订单默认值并在启动时校验。",
       "defaultValue": "false",
       "defaultIfOptionWithoutValue": "true"
+    },
+    "EnableHangfire": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "启用 Hangfire 执行服务器、进度条和五分钟心跳。",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
+    "HangfireStorage": {
+      "type": "parameter",
+      "datatype": "choice",
+      "description": "启用 Hangfire 并选择任务存储，默认使用内存。持久化存储需另外配置连接串。",
+      "choices": [
+        {
+          "choice": "memory",
+          "description": "进程内存"
+        },
+        {
+          "choice": "redis",
+          "description": "Redis"
+        },
+        {
+          "choice": "postgresql",
+          "description": "PostgreSQL"
+        },
+        {
+          "choice": "sqlserver",
+          "description": "SQL Server"
+        }
+      ]
+    },
+    "HangfireSerilog": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "启用 Hangfire 并将当前任务的 Serilog 日志写入任务控制台。",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
+    "HangfireDashboard": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "启用只读管理页，要求通过认证并具有 JobReader 角色。",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
+    "PersistentStorage": {
+      "type": "computed",
+      "value": "(HangfireStorage == \"redis\" || HangfireStorage == \"postgresql\" || HangfireStorage == \"sqlserver\")"
+    },
+    "Hangfire": {
+      "type": "computed",
+      "value": "(EnableHangfire || PersistentStorage || HangfireStorage == \"memory\" || HangfireSerilog || HangfireDashboard)"
     }
   },
   "primaryOutputs": [
@@ -61,6 +113,14 @@
           "condition": "(!DirectoryConfiguration)",
           "exclude": [
             "src/Configuration/**"
+          ]
+        },
+        {
+          "condition": "(!Hangfire)",
+          "exclude": [
+            "src/BackgroundJobs.cs",
+            "src/appsettings.json",
+            "HANGFIRE.md"
           ]
         }
       ]

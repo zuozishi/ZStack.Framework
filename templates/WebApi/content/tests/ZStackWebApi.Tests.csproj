@@ -10,6 +10,9 @@
   <ItemGroup>
     <ProjectReference Include="../src/__PROJECT_NAME__.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!--#if (PersistentStorage) -->
+    <PackageReference Include="Hangfire.InMemory" Version="__MEMORY__" />
+    <!--#endif -->
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="__TESTSDK__" PrivateAssets="all" />
     <PackageReference Include="xunit.v3" Version="__XUNIT__" PrivateAssets="all" />
     <PackageReference Include="xunit.runner.visualstudio" Version="__RUNNER__" PrivateAssets="all" />

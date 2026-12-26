@@ -5,17 +5,17 @@ using Hangfire.Common;
 using Hangfire.Console;
 using Hangfire.Console.Extensions;
 using Hangfire.Console.Monitoring;
-using Hangfire.PostgreSql;
-using Hangfire.PostgreSql.Factories;
-using Hangfire.Redis.StackExchange;
 using Hangfire.Server;
 using Hangfire.Storage;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
-using StackExchange.Redis;
-using ZStack.Hangfire.Console;
+using Microsoft.Extensions.Logging;
+using Serilog;
+using ZStack.Hangfire.PostgreSql;
+using ZStack.Hangfire.Redis;
+using ZStack.Hangfire.Serilog;
 using ZStack.Hangfire.SqlServer;
 
 namespace ZStack.Hangfire.IntegrationTests;
@@ -59,7 +59,7 @@ public sealed class StorageTests
             Assert.Throws<InvalidOperationException>(() => Port(null));
             Assert.Throws<InvalidOperationException>(() => Port("remote:6379"));
             Assert.Throws<InvalidOperationException>(() => Port("0"));
-            Assert.Throws<InvalidOperationException>(() => Postgres(5432, null, "test"));
+            Assert.Throws<InvalidOperationException>(() => Postgres(5432, null));
             Assert.Throws<InvalidOperationException>(() => SqlServer("remote:1433", "test", null));
             Assert.Throws<InvalidOperationException>(() => SqlServer("1433", null, null));
             Assert.Throws<InvalidOperationException>(() => SqlServer(null, null, "MSSQLLocalDB"));
@@ -92,7 +92,8 @@ public sealed class StorageTests
         // 先关闭登记端并释放连接，再由只运行服务器的另一个宿主重新加载持久化定义。
         var consumer = CreateBuilder(scenario, prefix, prepareSchema: false);
         consumer.Services.AddSingleton<ConcurrentQueue<string>>();
-        consumer.Services.AddZStackHangfireConsole().AddZStackJob<Heartbeat>().AddZStackHangfireServer();
+        consumer.Services.AddSerilog((sp, log) => log.WriteTo.ZStackHangfire(sp), preserveStaticLogger: true);
+        consumer.Services.AddZStackHangfireSerilog().AddZStackJob<Heartbeat>().AddZStackHangfireServer();
         using var worker = consumer.Build();
         await worker.StartAsync(token);
         try
@@ -117,6 +118,9 @@ public sealed class StorageTests
                 var bar = Assert.IsType<ProgressBarDto>(Assert.Single(lines));
                 Assert.Equal("heartbeat", bar.Name);
                 Assert.Equal(100, bar.Progress);
+                var log = manager.Storage.GetConsoleApi().GetLines(id, startedAt, LineType.Text);
+                var text = Assert.IsType<TextLineDto>(Assert.Single(log));
+                Assert.Equal($"[Information] heartbeat {id}", text.Text);
             }
             var received = worker.Services.GetRequiredService<ConcurrentQueue<string>>();
             Assert.Equal(expected.Order(), received.Order());
@@ -133,16 +137,20 @@ public sealed class StorageTests
         if (scenario == "redis-reopen")
         {
             var port = Port(Environment.GetEnvironmentVariable(RedisPort));
-            builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(
-                new ConfigurationOptions { EndPoints = { { "127.0.0.1", port } }, DefaultDatabase = 13 }));
-            builder.Services.AddZStackHangfire(sp => new RedisStorage(sp.GetRequiredService<IConnectionMultiplexer>(),
-                new RedisStorageOptions { Db = 13, Prefix = prefix + ":" }));
+            builder.Services.AddZStackHangfireRedis($"127.0.0.1:{port},defaultDatabase=13",
+                configure: options => options.Prefix = prefix + ":");
         }
         else if (scenario == "postgres-reopen")
         {
             var port = Port(Environment.GetEnvironmentVariable(PostgresPort));
-            builder.Services.AddZStackHangfire(_ =>
-                Postgres(port, Environment.GetEnvironmentVariable(PostgresPassword), prefix));
+            var connection = Postgres(port, Environment.GetEnvironmentVariable(PostgresPassword));
+            builder.Services.AddZStackHangfirePostgreSql(connection, configure: options =>
+            {
+                options.SchemaName = prefix;
+                options.PrepareSchemaIfNecessary = prepareSchema;
+                options.QueuePollInterval = TimeSpan.FromSeconds(1);
+                options.EnableLongPolling = false;
+            });
         }
         else if (scenario == "sqlserver-reopen")
         {
@@ -173,7 +181,7 @@ public sealed class StorageTests
         int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var port) && port is > 0 and <= 65535
             ? port : throw new InvalidOperationException("联调需要专用的本机测试实例端口。");
 
-    private static PostgreSqlStorage Postgres(int port, string? password, string schema)
+    private static string Postgres(int port, string? password)
     {
         if (string.IsNullOrWhiteSpace(password))
         {
@@ -189,14 +197,7 @@ public sealed class StorageTests
             Password = password,
             Pooling = false
         };
-        var options = new PostgreSqlStorageOptions
-        {
-            SchemaName = schema,
-            PrepareSchemaIfNecessary = true,
-            QueuePollInterval = TimeSpan.FromSeconds(1),
-            EnableLongPolling = false
-        };
-        return new PostgreSqlStorage(new NpgsqlConnectionFactory(connection.ConnectionString, options), options);
+        return connection.ConnectionString;
     }
 
     private static SqlConnectionStringBuilder SqlServer(string? port, string? password, string? instance)
@@ -230,13 +231,15 @@ public sealed class StorageTests
         return connection;
     }
 
-    public sealed class Heartbeat(ConcurrentQueue<string> received, IProgressBarFactory progressBars) : IHangfireJob
+    public sealed class Heartbeat(ConcurrentQueue<string> received, IProgressBarFactory progressBars,
+        ILogger<Heartbeat> logger) : IHangfireJob
     {
         public Task RunAsync(PerformContext context, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var progress = progressBars.Create("heartbeat");
             received.Enqueue(context.BackgroundJob.Id);
+            logger.LogInformation("heartbeat {Id:l}", context.BackgroundJob.Id);
             progress.SetValue(100);
             return Task.CompletedTask;
         }

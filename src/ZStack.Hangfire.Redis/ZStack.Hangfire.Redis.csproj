@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>通过独立 Redis 连接、数据库编号和键前缀持久化 Hangfire 任务。</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ZStack.Hangfire/ZStack.Hangfire.csproj" />
+    <PackageReference Include="Hangfire.Redis.StackExchange" />
+    <PackageReference Include="StackExchange.Redis" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

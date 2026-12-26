@@ -44,15 +44,26 @@ internal sealed class DotnetCli(string root)
             while (await process.StandardOutput.ReadLineAsync(timeout.Token) is { } line)
             {
                 startup.AppendLine(line);
-                var index = line.IndexOf("http://127.0.0.1:", StringComparison.Ordinal);
+                const string prefix = "http://127.0.0.1:";
+                var index = line.IndexOf(prefix, StringComparison.Ordinal);
                 if (index < 0)
                 {
                     continue;
                 }
 
+                // Serilog 可能为地址加引号。仅读取回环地址后的十进制端口。
+                var end = index + prefix.Length;
+                while (end < line.Length && char.IsAsciiDigit(line[end]))
+                {
+                    end++;
+                }
+                if (end == index + prefix.Length)
+                {
+                    continue;
+                }
                 using var client = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
                 {
-                    BaseAddress = new Uri(line[index..].Trim()),
+                    BaseAddress = new Uri(line[index..end]),
                     Timeout = TimeSpan.FromSeconds(10)
                 };
                 await check(client);
@@ -96,6 +107,12 @@ internal sealed class DotnetCli(string root)
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
         start.Environment.Remove("Import__BatchSize");
         start.Environment.Remove("Orders__DefaultStatus");
+        start.Environment.Remove("ConnectionStrings__Jobs");
+        foreach (var key in start.Environment.Keys.Where(key =>
+            key.StartsWith("Hangfire__", StringComparison.OrdinalIgnoreCase)).ToArray())
+        {
+            start.Environment.Remove(key);
+        }
         return Process.Start(start) ?? throw new InvalidOperationException("无法启动 dotnet。");
     }
 

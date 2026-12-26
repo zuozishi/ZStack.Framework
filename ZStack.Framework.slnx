@@ -1,6 +1,9 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/ZStack.Hangfire/ZStack.Hangfire.csproj" />
+    <Project Path="src/ZStack.Hangfire.Redis/ZStack.Hangfire.Redis.csproj" />
+    <Project Path="src/ZStack.Hangfire.PostgreSql/ZStack.Hangfire.PostgreSql.csproj" />
+    <Project Path="src/ZStack.Hangfire.Serilog/ZStack.Hangfire.Serilog.csproj" />
     <Project Path="src/ZStack.Hangfire.SqlServer/ZStack.Hangfire.SqlServer.csproj" />
     <Project Path="src/ZStack.Hangfire.Console/ZStack.Hangfire.Console.csproj" />
     <Project Path="src/ZStack.Hangfire.AspNetCore/ZStack.Hangfire.AspNetCore.csproj" />

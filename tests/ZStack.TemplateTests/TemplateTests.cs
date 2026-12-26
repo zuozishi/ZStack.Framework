@@ -16,6 +16,8 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
         const string name = "Import.Job";
         var directory = await packages.GenerateAsync("zstack-console", name);
         packages.CheckReferences(directory, "ZStack.Configuration");
+        Assert.False(File.Exists(Path.Combine(directory, "BackgroundJobs.cs")));
+        Assert.False(File.Exists(Path.Combine(directory, "appsettings.json")));
         var output = Path.Combine(directory, "published");
         await packages.Dotnet.RunAsync(directory, "publish", "-c", "Release", "--no-restore", "-o", output);
         var built = Path.Combine(directory, "bin", "Release", Framework, $"{name}.dll");
@@ -34,6 +36,82 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
         Assert.DoesNotContain("Microsoft.AspNetCore.App", runtime);
     }
 
+    [Theory]
+    [InlineData("memory", false)]
+    [InlineData("Redis", true)]
+    [InlineData("PostgreSql", false)]
+    [InlineData("SqlServer", true)]
+    public async Task ConsoleWorkerUsesOnlyItsSelectedStorage(string storage, bool serilog)
+    {
+        var name = "Worker." + storage;
+        var directory = await packages.GenerateAsync("zstack-console", name, false, JobOptions(storage, serilog));
+        packages.CheckJobReferences(directory, storage, serilog, false, "ZStack.Configuration");
+        var output = Path.Combine(directory, "published");
+        await packages.Dotnet.RunAsync(directory, "publish", "-c", "Release", "--no-restore", "-o", output);
+        Assert.True(File.Exists(Path.Combine(output, "appsettings.json")));
+        if (storage == "memory")
+        {
+            var run = await packages.Dotnet.RunAsync(directory, Path.Combine(output, name + ".dll"), "--Jobs:RunOnce=true");
+            Assert.Contains("Succeeded", run);
+        }
+    }
+
+    [Theory]
+    [InlineData("memory", true, true)]
+    [InlineData("Redis", false, false)]
+    [InlineData("PostgreSql", true, true)]
+    [InlineData("SqlServer", false, true)]
+    public async Task WebWorkerTestsUseIsolatedMemoryEvenForPersistentStorage(string storage, bool serilog, bool dashboard)
+    {
+        var name = "Jobs." + storage;
+        var directory = await packages.GenerateAsync("zstack-webapi", name, dashboard, JobOptions(storage, serilog, dashboard));
+        var source = Path.Combine(directory, "src");
+        packages.CheckJobReferences(source, storage, serilog, dashboard,
+            dashboard ? ["ZStack.AspNetCore", "ZStack.Configuration"] : ["ZStack.AspNetCore"]);
+        var reports = Environment.GetEnvironmentVariable("ZSTACK_TEMPLATE_RESULTS") ?? directory;
+        var report = $"Generated.{name}.{Framework}.trx";
+        await packages.Dotnet.RunAsync(directory, "test", "-c", "Release", "--no-restore",
+            "--results-directory", reports, "--logger", $"trx;LogFileName={report}");
+        var counters = XDocument.Load(Path.Combine(reports, report)).Descendants()
+            .Single(element => element.Name.LocalName == "Counters");
+        Assert.Equal(dashboard ? 12 : 8, (int)counters.Attribute("passed")!);
+        Assert.Equal((int)counters.Attribute("total")!, (int)counters.Attribute("passed")!);
+        if (storage == "memory")
+        {
+            var output = Path.Combine(directory, "published");
+            await packages.Dotnet.RunAsync(directory, "publish", "src", "-c", "Release", "--no-restore", "-o", output);
+            await packages.Dotnet.WithServerAsync(Path.Combine(output, name + ".dll"), async client =>
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "/hangfire/recurring");
+                request.Headers.Add("X-Test-Role", "JobReader");
+                using var response = await client.SendAsync(request, Token);
+                Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            });
+        }
+    }
+
+    private static string[] JobOptions(string storage, bool serilog, bool dashboard = false)
+    {
+        List<string> args = [];
+        if (storage == "memory" && !serilog)
+        {
+            args.Add("--hangfire");
+        }
+        if (storage != "memory")
+        {
+            args.AddRange(["--hangfire-storage", storage.ToLowerInvariant()]);
+        }
+        if (serilog)
+        {
+            args.Add("--hangfire-serilog");
+        }
+        if (dashboard)
+        {
+            args.Add("--hangfire-dashboard");
+        }
+        return [.. args];
+    }
+
     private static int ReadBatchSize(string log)
     {
         var record = log.Split('\n').Single(line => line.Contains("\"BatchSize\"", StringComparison.Ordinal));
@@ -49,6 +127,8 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
         var name = configured ? "Configured-Api" : "Orders.Api";
         var directory = await packages.GenerateAsync("zstack-webapi", name, configured);
         var source = Path.Combine(directory, "src");
+        Assert.False(File.Exists(Path.Combine(source, "BackgroundJobs.cs")));
+        Assert.False(File.Exists(Path.Combine(source, "appsettings.json")));
         var options = Path.Combine(source, "Configuration");
         Assert.Equal(configured, Directory.Exists(options));
         var program = await File.ReadAllTextAsync(Path.Combine(source, "Program.cs"), Token);

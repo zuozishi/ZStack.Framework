@@ -5,6 +5,9 @@
     <ExtensionsVersion11>11.0.1</ExtensionsVersion11>
     <ExtensionsVersion Condition="'$(TargetFramework)' == 'net10.0'">$(ExtensionsVersion10)</ExtensionsVersion>
     <ExtensionsVersion Condition="'$(TargetFramework)' == 'net11.0'">$(ExtensionsVersion11)</ExtensionsVersion>
+    <HangfireInMemoryVersion>1.0.0</HangfireInMemoryVersion>
+    <SerilogHostingVersion10>10.0.0</SerilogHostingVersion10>
+    <SerilogHostingVersion11>11.0.1</SerilogHostingVersion11>
     <TestSdkVersion>18.12.1</TestSdkVersion>
     <XunitVersion>3.2.2</XunitVersion>
     <XunitRunnerVersion>3.1.5</XunitRunnerVersion>
@@ -14,7 +17,10 @@
     <PackageVersion Include="IdentityStream.Hangfire.Console" Version="[2.0.0]" />
     <PackageVersion Include="Hangfire.Console.Extensions" Version="2.1.2" />
     <PackageVersion Include="Hangfire.AspNetCore" Version="1.8.25" />
-    <PackageVersion Include="Hangfire.InMemory" Version="1.0.0" />
+    <PackageVersion Include="Hangfire.InMemory" Version="$(HangfireInMemoryVersion)" />
+    <PackageVersion Include="Serilog" Version="4.4.2" />
+    <PackageVersion Include="Serilog.Extensions.Hosting" Version="$(SerilogHostingVersion10)" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageVersion Include="Serilog.Extensions.Hosting" Version="$(SerilogHostingVersion11)" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Hangfire.SqlServer" Version="1.8.25" />
     <PackageVersion Include="Hangfire.PostgreSql" Version="1.21.1" />
     <PackageVersion Include="Hangfire.Redis.StackExchange" Version="1.14.0" />

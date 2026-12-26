@@ -50,7 +50,8 @@ public sealed class TemplatePackages : IAsyncLifetime
         await Dotnet.RunAsync(Workspace, "new", "install", console, web);
     }
 
-    public async Task<string> GenerateAsync(string template, string name, bool directoryConfig = false)
+    public async Task<string> GenerateAsync(string template, string name, bool directoryConfig = false,
+        params string[] switches)
     {
         List<string> arguments = ["new", template, "-n", name, "--no-update-check"];
         if (Framework != "net10.0")
@@ -62,14 +63,45 @@ public sealed class TemplatePackages : IAsyncLifetime
             arguments.Add("--directory-config");
         }
 
+        arguments.AddRange(switches);
         var output = Path.Combine(Workspace, name);
         Assert.False(Directory.Exists(output));
         await Dotnet.RunAsync(Workspace, [.. arguments]);
         Assert.True(File.Exists(Path.Combine(output, ".gitignore")));
+        Assert.Equal(switches.Length > 0, File.Exists(Path.Combine(output, "HANGFIRE.md")));
         Assert.False(Directory.Exists(Path.Combine(output, ".template.config")));
         await Dotnet.RunAsync(output, "restore", "--source", _feed, "--packages", Cache,
             $"-p:RestoreFallbackFolders={_fallback}");
         return output;
+    }
+
+    public void CheckJobReferences(string directory, string storage, bool serilog, bool dashboard,
+        params string[] libraries)
+    {
+        List<string> expected = [.. libraries, "ZStack.Hangfire", "ZStack.Hangfire.Console"];
+        if (storage != "memory")
+        {
+            expected.Add("ZStack.Hangfire." + storage);
+        }
+        if (serilog)
+        {
+            expected.Add("ZStack.Hangfire.Serilog");
+        }
+        if (dashboard)
+        {
+            expected.Add("ZStack.Hangfire.AspNetCore");
+        }
+        CheckReferences(directory, [.. expected]);
+
+        using var assets = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(directory, "obj", "project.assets.json")));
+        var target = assets.RootElement.GetProperty("targets").GetProperty(Framework);
+        var names = target.EnumerateObject().Select(p => p.Name.Split('/')[0]).ToHashSet();
+        Assert.Equal(storage == "memory", names.Contains("Hangfire.InMemory"));
+        Assert.Equal(storage == "Redis", names.Contains("StackExchange.Redis"));
+        Assert.Equal(storage == "PostgreSql", names.Contains("Npgsql"));
+        Assert.Equal(storage == "SqlServer", names.Contains("Microsoft.Data.SqlClient"));
+        Assert.Equal(serilog, names.Contains("Serilog"));
+        Assert.Equal(dashboard, names.Contains("Hangfire.AspNetCore"));
     }
 
     public void CheckReferences(string directory, params string[] libraries)
@@ -80,6 +112,10 @@ public sealed class TemplatePackages : IAsyncLifetime
         var packages = target.EnumerateObject().Where(p =>
             !p.Name.StartsWith("Microsoft.", StringComparison.Ordinal) &&
             !p.Name.StartsWith("System.", StringComparison.Ordinal)).ToArray();
+        if (libraries.Contains("ZStack.Hangfire"))
+        {
+            packages = packages.Where(p => p.Name.StartsWith("ZStack.", StringComparison.Ordinal)).ToArray();
+        }
         Assert.Equal(libraries.Length, packages.Length);
         foreach (var library in libraries)
         {

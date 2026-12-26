@@ -33,11 +33,70 @@
       ],
       "defaultValue": "net10.0",
       "replaces": "__FRAMEWORK__"
+    },
+    "EnableHangfire": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "启用 Hangfire 执行服务器、进度条和五分钟心跳。",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
+    "HangfireStorage": {
+      "type": "parameter",
+      "datatype": "choice",
+      "description": "启用 Hangfire 并选择任务存储，默认使用内存。持久化存储需另外配置连接串。",
+      "choices": [
+        {
+          "choice": "memory",
+          "description": "进程内存"
+        },
+        {
+          "choice": "redis",
+          "description": "Redis"
+        },
+        {
+          "choice": "postgresql",
+          "description": "PostgreSQL"
+        },
+        {
+          "choice": "sqlserver",
+          "description": "SQL Server"
+        }
+      ]
+    },
+    "HangfireSerilog": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "启用 Hangfire 并将当前任务的 Serilog 日志写入任务控制台。",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
+    "PersistentStorage": {
+      "type": "computed",
+      "value": "(HangfireStorage == \"redis\" || HangfireStorage == \"postgresql\" || HangfireStorage == \"sqlserver\")"
+    },
+    "Hangfire": {
+      "type": "computed",
+      "value": "(EnableHangfire || PersistentStorage || HangfireStorage == \"memory\" || HangfireSerilog)"
     }
   },
   "primaryOutputs": [
     {
       "path": "ZStackConsoleApp.csproj"
+    }
+  ],
+  "sources": [
+    {
+      "modifiers": [
+        {
+          "condition": "(!Hangfire)",
+          "exclude": [
+            "BackgroundJobs.cs",
+            "appsettings.json",
+            "HANGFIRE.md"
+          ]
+        }
+      ]
     }
   ]
 }

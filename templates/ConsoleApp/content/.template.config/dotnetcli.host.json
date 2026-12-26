@@ -3,6 +3,18 @@
     "Framework": {
       "longName": "framework",
       "shortName": "f"
+    },
+    "EnableHangfire": {
+      "longName": "hangfire",
+      "shortName": "hf"
+    },
+    "HangfireStorage": {
+      "longName": "hangfire-storage",
+      "shortName": "hfs"
+    },
+    "HangfireSerilog": {
+      "longName": "hangfire-serilog",
+      "shortName": "hfl"
     }
   }
 }

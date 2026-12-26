@@ -7,6 +7,22 @@
     "DirectoryConfiguration": {
       "longName": "directory-config",
       "shortName": "dc"
+    },
+    "EnableHangfire": {
+      "longName": "hangfire",
+      "shortName": "hf"
+    },
+    "HangfireStorage": {
+      "longName": "hangfire-storage",
+      "shortName": "hfs"
+    },
+    "HangfireSerilog": {
+      "longName": "hangfire-serilog",
+      "shortName": "hfl"
+    },
+    "HangfireDashboard": {
+      "longName": "hangfire-dashboard",
+      "shortName": "hfd"
     }
   }
 }

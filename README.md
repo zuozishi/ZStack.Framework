@@ -8,14 +8,17 @@
 | [ZStack.AspNetCore](src/ZStack.AspNetCore/README.md) | `services.AddZStackProblemDetails()` | 处理未捕获异常和 MVC 模型验证失败，保留应用返回的状态码与正文 |
 | [ZStack.SqlSugar](src/ZStack.SqlSugar/README.md) | `services.AddZStackSqlSugar(section)` | 默认库和命名库、仓储、事务、分页、实体审计和慢 SQL 诊断 |
 | [ZStack.Hangfire](src/ZStack.Hangfire/README.md) | `services.AddZStackHangfire(factory, section)` | 立即、延迟和周期任务，按需启用执行服务器 |
+| [ZStack.Hangfire.Redis](src/ZStack.Hangfire.Redis/README.md) | `services.AddZStackHangfireRedis(connection, section)` | Redis 任务存储、宿主专用连接与键前缀 |
+| [ZStack.Hangfire.PostgreSql](src/ZStack.Hangfire.PostgreSql/README.md) | `services.AddZStackHangfirePostgreSql(connection, section)` | PostgreSQL 任务存储、独立 Schema 和按需建表 |
 | [ZStack.Hangfire.SqlServer](src/ZStack.Hangfire.SqlServer/README.md) | `services.AddZStackHangfireSqlServer(connection, section)` | SQL Server 任务存储、独立 Schema 和按需建表 |
 | [ZStack.Hangfire.Console](src/ZStack.Hangfire.Console/README.md) | `services.AddZStackHangfireConsole()` | 原生进度条、按任务作用域注入进度条工厂、在 Dashboard 查看进度 |
+| [ZStack.Hangfire.Serilog](src/ZStack.Hangfire.Serilog/README.md) | `services.AddZStackHangfireSerilog()` 和 `log.WriteTo.ZStackHangfire(sp)` | 按本次任务执行记录 Serilog 日志 |
 | [ZStack.Hangfire.AspNetCore](src/ZStack.Hangfire.AspNetCore/README.md) | `app.MapZStackHangfireDashboard(policy)` | 按应用授权策略映射管理界面，默认只读 |
 | [ZStack.Messaging.EasyNetQ](src/ZStack.Messaging.EasyNetQ/README.md) | `services.AddZStackEasyNetQ(section)` | RabbitMQ 消息发布、显式订阅、作用域消费、重试和错误队列 |
 | [ZStack.Ids](src/ZStack.Ids/README.md) | `services.AddZStackIds(workerId: 17)` | 独立雪花 ID 生成器，节点编号由部署方独占分配 |
 | [ZStack.Ids.Redis](src/ZStack.Ids.Redis/README.md) | `services.AddZStackRedisIds(o => o.KeyPrefix = "orders:dev")` | 由宿主提供 Redis 连接，按租约分配并续期 WorkerId |
 
-发号的 Redis 适配包依赖 `ZStack.Ids`，SQL Server 任务存储、进度条与 Dashboard 各自依赖 `ZStack.Hangfire`，其余六个包可独立使用。仅引用包不会注册服务、映射端点或加载配置。`0.0.0-local` 仅供本地验证。
+发号的 Redis 适配包依赖 `ZStack.Ids`，三种持久化任务存储、进度条与 Dashboard 各自依赖 `ZStack.Hangfire`，Serilog 适配包依赖 `ZStack.Hangfire.Console`。仅引用包不会注册服务、映射端点或加载配置。`0.0.0-local` 仅供本地验证。
 
 ## 项目模板
 
@@ -25,6 +28,8 @@
 | [`zstack-webapi`](templates/WebApi/README.md) | 控制器、健康端点、Problem Details、可执行的 xUnit 测试 | 同上，加 `--directory-config` 启用目录配置 |
 
 两个模板默认生成 `net10.0` 项目。当前版本为本地预览，先按[模板使用说明](templates/README.md)安装本次打包的模板并指定本地还原源。
+
+两个模板均可通过 `--hangfire` 启用内存 Worker、五分钟心跳和进度条。也可直接使用 `--hangfire-storage redis|postgresql|sqlserver`，按需追加 `--hangfire-serilog`。Web API 支持 `--hangfire-dashboard`，需对接登录和角色。详见[模板选项](templates/README.md#选配-hangfire)。
 
 ```powershell
 dotnet new zstack-console -n ImportJob --no-update-check

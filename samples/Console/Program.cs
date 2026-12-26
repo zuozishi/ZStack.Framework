@@ -1,3 +1,7 @@
+#if (Hangfire)
+using Hangfire;
+using Microsoft.Extensions.Configuration;
+#endif
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -16,6 +20,9 @@ builder.Services.AddOptions<ImportOptions>()
     .Validate(o => o.BatchSize is > 0 and <= 1000, "Import:BatchSize 必须介于 1 和 1000 之间。")
     .ValidateOnStart();
 
+#if (Hangfire)
+builder.Services.AddBackgroundJobs(builder.Configuration);
+#endif
 using var host = builder.Build();
 try
 {
@@ -26,11 +33,31 @@ catch (OptionsValidationException)
     return 1;
 }
 
+#if (Hangfire)
+if (!builder.Configuration.GetValue<bool>("Jobs:RunOnce"))
+{
+    await host.WaitForShutdownAsync();
+    return 0;
+}
+#endif
+
 try
 {
+#if (Hangfire)
+    var manager = host.Services.GetRequiredService<IRecurringJobManagerV2>();
+    var id = manager.TriggerJob(BackgroundJobs.HeartbeatId);
+    using var connection = manager.Storage.GetConnection();
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+    while (connection.GetStateData(id)?.Name != "Succeeded")
+    {
+        await Task.Delay(100, timeout.Token);
+    }
+    host.Services.GetRequiredService<ILogger<Program>>().LogInformation("Heartbeat {JobId} Succeeded", id);
+#else
     var options = host.Services.GetRequiredService<IOptions<ImportOptions>>().Value;
     var log = host.Services.GetRequiredService<ILogger<Program>>();
     log.LogInformation("每批处理 {BatchSize} 条记录", options.BatchSize);
+#endif
     return 0;
 }
 finally

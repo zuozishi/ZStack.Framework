@@ -96,6 +96,6 @@ app.Run();
 }
 ```
 
-以上为默认值。`FollowJobRetentionPolicy` 为 `false` 时，按 `ExpireIn` 保留控制台记录，最短一分钟。`PollInterval` 以毫秒计，最小 100。颜色使用六位十六进制值。未知字段或非法设置会触发配置校验。进度条不需要写入 Serilog，也不会自动把应用日志转发到管理页面。
+以上为默认值。`FollowJobRetentionPolicy` 为 `false` 时，按 `ExpireIn` 保留控制台记录，最短一分钟。`PollInterval` 以毫秒计，最小 100。颜色使用六位十六进制值。未知字段或非法设置会触发配置校验。进度条不需要写入 Serilog，也不会自动把应用日志转发到管理页面。 如需转发当前任务的日志，请单独引用 `ZStack.Hangfire.Serilog` 并配置写入目标。
 
 Worker 使用宿主自己的过滤器集合。上游 2.0.0 没有公开独立注册过滤器的入口，适配层按类型名调用两个内部类型的公开构造函数。因此固定使用 `IdentityStream.Hangfire.Console` 2.0.0，只读列表还依赖插件的前端轮询接口。升级需复核任务执行、重试、过期、只读列表和详情页。

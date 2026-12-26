@@ -44,9 +44,11 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         $dashboard = $name -eq 'ZStack.Hangfire.AspNetCore' -or 'ZStack.Hangfire.AspNetCore' -in $expected
         $progress = $name -eq 'ZStack.Hangfire.Console' -or 'ZStack.Hangfire.Console' -in $expected
         $jobSqlServer = $name -eq 'ZStack.Hangfire.SqlServer' -or 'ZStack.Hangfire.SqlServer' -in $expected
-        $storage = $name -eq 'ZStack.Hangfire.IntegrationTests'
-        $memory = $name -in 'HangfireDemo', 'ZStack.Hangfire.Tests', 'ZStack.Hangfire.AspNetCore.Tests'
-        $redis = $storage -or $name -eq 'ZStack.Ids.Redis' -or 'ZStack.Ids.Redis' -in $expected
+        $jobPostgres = $name -eq 'ZStack.Hangfire.PostgreSql' -or 'ZStack.Hangfire.PostgreSql' -in $expected
+        $jobRedis = $name -eq 'ZStack.Hangfire.Redis' -or 'ZStack.Hangfire.Redis' -in $expected
+        $jobSerilog = $name -eq 'ZStack.Hangfire.Serilog' -or 'ZStack.Hangfire.Serilog' -in $expected
+        $memory = $name -in 'HangfireDemo', 'ZStack.Hangfire.Tests', 'ZStack.Hangfire.AspNetCore.Tests', 'ZStack.Hangfire.IntegrationTests'
+        $redis = $jobRedis -or $name -eq 'ZStack.Ids.Redis' -or 'ZStack.Ids.Redis' -in $expected
         $messaging = $name -eq 'ZStack.Messaging.EasyNetQ' -or 'ZStack.Messaging.EasyNetQ' -in $expected
         $sql = $tool -or 'ZStack.SqlSugar' -in $expected -or $name -in 'ZStack.SqlSugar', 'DeploymentModels'
         $sqlPackages = '^(SqlSugarCoreNoDrive|SystemCommon|Azure\.Core|Azure\.Identity|Newtonsoft\.Json|SQLite|SQLitePCLRaw\.[^/]+)/'
@@ -57,7 +59,10 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
                 !($progress -and $_ -match '^(IdentityStream\.Hangfire\.Console|Hangfire\.Console\.Extensions)/') -and
                 !($memory -and $_ -like 'Hangfire.InMemory/*') -and
                 !($jobSqlServer -and $_ -match '^(Hangfire\.SqlServer|Azure\.Core|Azure\.Identity)/') -and
-                !($storage -and $_ -match '^(Hangfire\.PostgreSql|Hangfire\.Redis\.StackExchange|Npgsql|Dapper|Dapper\.AOT)/') -and
+                !($jobPostgres -and $_ -match '^(Hangfire\.PostgreSql|Npgsql|Dapper|Dapper\.AOT)/') -and
+                !($jobRedis -and $_ -like 'Hangfire.Redis.StackExchange/*') -and
+                !($jobSerilog -and $_ -like 'Serilog/*') -and
+                !($name -eq 'ZStack.Hangfire.IntegrationTests' -and $_ -match '^Serilog\.Extensions\.(Hosting|Logging)/') -and
                 !($sql -and $_ -match $sqlPackages) -and
                 !($messaging -and $_ -match '^(EasyNetQ|RabbitMQ\.Client)/') -and
                 !($redis -and $_ -match '^(StackExchange\.Redis|Pipelines\.Sockets\.Unofficial)/') -and
@@ -70,6 +75,15 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         }
         $hasRedis = @($dependencies.Keys | Where-Object { $_ -like 'StackExchange.Redis/*' }).Count -gt 0
         if ($hasRedis -ne $redis) { throw "$name ($target) 的 Redis 依赖与预期不符。" }
+        $adapters = @{
+            'Hangfire.PostgreSql' = $jobPostgres
+            'Hangfire.Redis.StackExchange' = $jobRedis
+            'Serilog' = $jobSerilog
+        }
+        foreach ($provider in $adapters.Keys) {
+            $installed = @($dependencies.Keys | Where-Object { $_ -like "$provider/*" }).Count -gt 0
+            if ($installed -ne $adapters[$provider]) { throw "$name ($target) 的 $provider 依赖与预期不符。" }
+        }
         foreach ($provider in 'Hangfire.SqlServer', 'Microsoft.Data.SqlClient') {
             $installed = @($dependencies.Keys | Where-Object { $_ -like "$provider/*" }).Count -gt 0
             if (!$sql -and $installed -ne $jobSqlServer) { throw "$name ($target) 的 $provider 依赖与预期不符。" }
@@ -204,7 +218,8 @@ try {
     $tests = @($projects | Where-Object { $_ -like 'tests/*.csproj' })
     if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
     $libraries = @('ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis',
-        'ZStack.Messaging.EasyNetQ', 'ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console', 'ZStack.Hangfire.AspNetCore')
+        'ZStack.Messaging.EasyNetQ', 'ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console',
+        'ZStack.Hangfire.Redis', 'ZStack.Hangfire.PostgreSql', 'ZStack.Hangfire.Serilog', 'ZStack.Hangfire.AspNetCore')
     $templates = @('ConsoleApp', 'WebApi')
     $props = [xml](Get-Content -Raw 'Directory.Build.props')
     $targets = $props.Project.PropertyGroup.TargetFrameworks.Split(';')
@@ -218,6 +233,9 @@ try {
     $jobConfig = Get-Content -Raw 'samples/HangfireDemo/appsettings.json'
     if (!(Test-Json -Json $jobConfig -SchemaFile 'schemas/hangfire.schema.json')) {
         throw 'Hangfire 示例配置与 Schema 不一致。'
+    }
+    if (!(Test-Json -Json (Get-Content -Raw 'templates/Hangfire/appsettings.json') -SchemaFile 'schemas/hangfire.schema.json')) {
+        throw 'Hangfire 模板配置与 Schema 不一致。'
     }
     $eventConfig = Get-Content -Raw 'samples/EventBusDemo/appsettings.json'
     if (!(Test-Json -Json $eventConfig -SchemaFile 'schemas/eventbus.schema.json')) {
@@ -285,7 +303,12 @@ try {
     Test-ZStackConsumer $build 'ZStack.Hangfire.Console' $version $targets @('ZStack.Hangfire')
     Test-ZStackConsumer $build 'ZStack.Hangfire.AspNetCore' $version $targets @('ZStack.Hangfire')
     Test-ZStackConsumer $build 'ZStack.Hangfire.Tests' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.Console')
-    Test-ZStackConsumer $build 'ZStack.Hangfire.IntegrationTests' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console')
+    Test-ZStackConsumer $build 'ZStack.Hangfire.Redis' $version $targets @('ZStack.Hangfire')
+    Test-ZStackConsumer $build 'ZStack.Hangfire.PostgreSql' $version $targets @('ZStack.Hangfire')
+    Test-ZStackConsumer $build 'ZStack.Hangfire.Serilog' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.Console')
+    Test-ZStackConsumer $build 'ZStack.Hangfire.IntegrationTests' $version $targets @(
+        'ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console',
+        'ZStack.Hangfire.Redis', 'ZStack.Hangfire.PostgreSql', 'ZStack.Hangfire.Serilog')
     Test-ZStackConsumer $build 'ZStack.Hangfire.AspNetCore.Tests' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.Console', 'ZStack.Hangfire.AspNetCore')
     Test-ZStackConsumer $build 'HangfireDemo' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console')
     Test-ZStackConsumer $build 'ZStack.Messaging.EasyNetQ' $version $targets @()

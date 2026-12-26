@@ -100,42 +100,34 @@ builder.Services.AddZStackHangfireSqlServer(connection, builder.Configuration.Ge
 
 ### Redis
 
-引用 `Hangfire.Redis.StackExchange`，示例验证版本为 1.14.0。由容器持有 `StackExchange.Redis.IConnectionMultiplexer`。
+引用 `ZStack.Hangfire.Redis`。首次使用时创建宿主专用连接，宿主释放时关闭。连接串的 `defaultDatabase` 决定默认 DB。
 
 ```csharp
-using Hangfire.Redis.StackExchange;
-using StackExchange.Redis;
+using ZStack.Hangfire.Redis;
 
 var redis = builder.Configuration.GetConnectionString("JobsRedis")
     ?? throw new InvalidOperationException("缺少 JobsRedis 连接串");
-builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redis));
-builder.Services.AddZStackHangfire(sp =>
-    new RedisStorage(sp.GetRequiredService<IConnectionMultiplexer>(),
-        new RedisStorageOptions { Db = 0, Prefix = "orders:jobs:" }),
-    builder.Configuration.GetSection("Hangfire"));
+builder.Services.AddZStackHangfireRedis(redis, builder.Configuration.GetSection("Hangfire"),
+    options => options.Prefix = "orders:jobs:");
 ```
 
 同一组生产者与执行器须使用相同 DB 和前缀。按环境隔离键空间，持久性取决于 Redis 的持久化与淘汰配置。
 
 ### PostgreSQL
 
-引用 `Hangfire.PostgreSql`，示例验证版本为 1.21.1，配合 `Npgsql` 10.0.3。示例使用预先准备好的 Schema，专用测试库可显式允许初始化。
+引用 `ZStack.Hangfire.PostgreSql`。连接串须明确指定 Host 和 Database。示例使用预先准备好的 Schema，自动建表默认关闭。
 
 ```csharp
-using Hangfire.PostgreSql;
-using Hangfire.PostgreSql.Factories;
+using ZStack.Hangfire.PostgreSql;
 
 var postgres = builder.Configuration.GetConnectionString("JobsPostgres")
     ?? throw new InvalidOperationException("缺少 JobsPostgres 连接串");
-builder.Services.AddZStackHangfire(_ =>
-{
-    var options = new PostgreSqlStorageOptions
-    {
-        SchemaName = "orders_jobs",
-        PrepareSchemaIfNecessary = false
-    };
-    return new PostgreSqlStorage(new NpgsqlConnectionFactory(postgres, options), options);
-}, builder.Configuration.GetSection("Hangfire"));
+builder.Services.AddZStackHangfirePostgreSql(postgres, builder.Configuration.GetSection("Hangfire"),
+    options => options.SchemaName = "orders_jobs");
 ```
 
 连接串扩展方法需引入 `Microsoft.Extensions.Configuration`。存储的 Schema 及其升级由该存储适配器和应用运维流程负责。
+
+### Serilog 任务日志
+
+选用 `ZStack.Hangfire.Serilog` 时，在存储注册后调用 `AddZStackHangfireSerilog()`，并向宿主的同步 Serilog 管道追加 `.WriteTo.ZStackHangfire(sp)`。此入口会启用进度条。每次执行的日志独立保存在任务库中，敏感值需在写日志前处理。
