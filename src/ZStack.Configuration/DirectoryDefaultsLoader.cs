@@ -3,9 +3,12 @@ using Microsoft.Extensions.Configuration;
 
 namespace ZStack.Configuration;
 
-internal static class DirectoryDefaultsLoader
+// 可选格式只解析单个文件。返回 null 表示不识别该格式，合并和冲突检查仍由目录加载器负责。
+internal delegate IReadOnlyDictionary<string, string?>? DirectoryFileReader(string file);
+
+internal sealed class DirectoryDefaultsLoader(DirectoryFileReader? readAdditional)
 {
-    public static Dictionary<string, string?> Load(string root, string environment)
+    public Dictionary<string, string?> Load(string root, string environment)
     {
         if (string.IsNullOrWhiteSpace(environment) || environment is "." or ".." ||
             environment.IndexOfAny(['/', '\\', ':']) >= 0 ||
@@ -26,7 +29,7 @@ internal static class DirectoryDefaultsLoader
         return values;
     }
 
-    private static void LoadLayer(string directory, Dictionary<string, string?> values)
+    private void LoadLayer(string directory, Dictionary<string, string?> values)
     {
         var origins = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in Directory.EnumerateFiles(directory).Order(StringComparer.Ordinal))
@@ -49,14 +52,17 @@ internal static class DirectoryDefaultsLoader
         }
     }
 
-    private static IEnumerable<KeyValuePair<string, string?>> Read(string file)
+    private IEnumerable<KeyValuePair<string, string?>> Read(string file)
     {
         var extension = Path.GetExtension(file).ToLowerInvariant();
-        if (extension is not (".json" or ".ini"))
-        {
-            throw new NotSupportedException($"不支持配置文件“{file}”。请转换为 JSON 或 INI，或由应用单独加载。");
-        }
+        return extension is ".json" or ".ini"
+            ? ReadBuiltIn(file, extension)
+            : readAdditional?.Invoke(file) ??
+                throw new NotSupportedException($"不支持配置文件“{file}”。请检查已启用的格式，或由应用单独加载。");
+    }
 
+    private static IEnumerable<KeyValuePair<string, string?>> ReadBuiltIn(string file, string extension)
+    {
         using var stream = File.OpenRead(file);
         var builder = new ConfigurationBuilder();
         if (extension == ".json")

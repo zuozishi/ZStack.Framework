@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/ZStack.Configuration.Yaml/ZStack.Configuration.Yaml.csproj" />
+    <ProjectReference Include="../../src/ZStack.Options/ZStack.Options.csproj" />
+    <ProjectReference Include="../../src/ZStack.IO/ZStack.IO.csproj" />
+    <ProjectReference Include="../../src/ZStack.Diagnostics/ZStack.Diagnostics.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <None Update="Configuration/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

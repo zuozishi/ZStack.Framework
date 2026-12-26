@@ -5,6 +5,10 @@
 | 运行库 | 入口 | 功能 |
 |---|---|---|
 | [ZStack.Configuration](src/ZStack.Configuration/README.md) | `builder.AddZStackDirectoryDefaults()` | 按环境合并 JSON 和 INI，补齐宿主缺少的配置键 |
+| [ZStack.Configuration.Yaml](src/ZStack.Configuration.Yaml/README.md) | `builder.AddZStackDirectoryDefaultsWithYaml()` | 允许 YAML、YML 与 JSON、INI 共用目录和冲突检查 |
+| [ZStack.Options](src/ZStack.Options/README.md) | `services.AddZStackOptions<TOptions>()` | 严格绑定配置节，支持命名选项、数据注解与启动校验 |
+| [ZStack.IO](src/ZStack.IO/README.md) | `await using var file = await TempFile.CreateTextAsync(text)` | 读写临时文本、行和字节，释放时清理 |
+| [ZStack.Diagnostics](src/ZStack.Diagnostics/README.md) | `logger.MeasureAsync("report.orders", run)` | 记录实际耗时与执行结果，支持 ILogger 和 ActivitySource |
 | [ZStack.AspNetCore](src/ZStack.AspNetCore/README.md) | `services.AddZStackProblemDetails()` | 处理未捕获异常和 MVC 模型验证失败，保留应用返回的状态码与正文 |
 | [ZStack.Exceptions](src/ZStack.Exceptions/README.md) | `Oops.Business(10001, "订单不存在", 404)` | 将业务码、建议状态和公开提示分开，仅依赖 .NET 运行库 |
 | [ZStack.AspNetCore.Exceptions](src/ZStack.AspNetCore.Exceptions/README.md) | `services.AddZStackExceptions()` | 将业务异常映射到 Problem Details，保留通用 500 处理 |
@@ -78,6 +82,18 @@ dotnet test ZStack.Framework.slnx -c Release --no-build
 ```powershell
 pwsh -NoProfile -File ./eng/verify.ps1
 ```
+
+## 报表示例
+
+[ReportDemo](samples/ReportDemo/Program.cs) 从 [YAML](samples/ReportDemo/Configuration/defaults/orders.yaml) 读取订单和行数上限，从 [INI](samples/ReportDemo/Configuration/defaults/format.ini) 读取格式。启动时校验 `Reports:Orders`，通过后写入并回读临时文件，释放文件并记录 `report.orders` 耗时。示例只读取程序目录下的配置和显式命令行参数。
+
+```powershell
+dotnet run --project samples/ReportDemo -f net10.0
+dotnet run --project samples/ReportDemo -f net11.0 -- --environment=Development
+dotnet run --project samples/ReportDemo -f net11.0 -- --environment=Development --Reports:Orders:Limit=1 --Reports:Orders:Format=tsv
+```
+
+依次输出 `format=csv rows=2`、`format=csv rows=3` 和 `format=tsv rows=1`。传入 `--Reports:Orders:Limit=0` 会在生成报表前以退出码 2 结束，不打印配置值。每个应用可独立选择 [YAML](docs/migration/Configuration.Yaml.md)、[选项绑定](docs/migration/Options.md)、[临时文件](docs/migration/IO.md) 和 [性能计时](docs/migration/Diagnostics.md)。
 
 ## 控制台示例
 

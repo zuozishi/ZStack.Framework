@@ -34,7 +34,7 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
     foreach ($target in $targets) {
         $dependencies = $assets.targets[$target]
         if ($name -in 'ZStack.Extensions', 'ExtensionsDemo', 'ZStack.Exceptions', 'ZStack.Serialization.Json',
-            'ZStack.AspNetCore.Json' -and $dependencies.Count -ne $expected.Count) {
+            'ZStack.AspNetCore.Json', 'ZStack.IO' -and $dependencies.Count -ne $expected.Count) {
             throw "$name ($target) 应仅依赖 .NET 运行库和显式选择的 ZStack 包。"
         }
         foreach ($library in $expected) {
@@ -61,6 +61,7 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         $telemetryWeb = $name -eq 'ZStack.OpenTelemetry.AspNetCore' -or 'ZStack.OpenTelemetry.AspNetCore' -in $expected
         $openApi = $name -eq 'ZStack.AspNetCore.OpenApi' -or 'ZStack.AspNetCore.OpenApi' -in $expected
         $jsonWeb = $name -eq 'ZStack.AspNetCore.Json' -or 'ZStack.AspNetCore.Json' -in $expected
+        $yaml = $name -eq 'ZStack.Configuration.Yaml' -or 'ZStack.Configuration.Yaml' -in $expected
         $scalar = $name -eq 'ZStack.AspNetCore.Scalar' -or 'ZStack.AspNetCore.Scalar' -in $expected
         $messaging = $name -eq 'ZStack.Messaging.EasyNetQ' -or 'ZStack.Messaging.EasyNetQ' -in $expected
         $sql = $tool -or 'ZStack.SqlSugar' -in $expected -or $name -in 'ZStack.SqlSugar', 'DeploymentModels'
@@ -76,6 +77,7 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
                 !($jobRedis -and $_ -like 'Hangfire.Redis.StackExchange/*') -and
                 !(($jobSerilog -or $logging) -and $_ -like 'Serilog/*') -and
                 !($logging -and $_ -match '^Serilog\.(Extensions\.(Hosting|Logging)|Sinks\.(Console|File))/') -and
+                !($yaml -and $_ -like 'YamlDotNet/*') -and
                 !($sql -and $_ -match $sqlPackages) -and
                 !($telemetry -and $_ -match '^OpenTelemetry(\.Api(\.ProviderBuilderExtensions)?|\.Extensions\.Hosting|\.Exporter\.OpenTelemetryProtocol|\.Instrumentation\.(Runtime|Http))?/') -and
                 !($telemetryWeb -and $_ -like 'OpenTelemetry.Instrumentation.AspNetCore/*') -and
@@ -93,6 +95,7 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         $hasRedis = @($dependencies.Keys | Where-Object { $_ -like 'StackExchange.Redis/*' }).Count -gt 0
         if ($hasRedis -ne $redis) { throw "$name ($target) 的 Redis 依赖与预期不符。" }
         $adapters = @{
+            'YamlDotNet' = $yaml
             'Microsoft.AspNetCore.OpenApi' = $openApi
             'Scalar.AspNetCore' = $scalar
             'OpenTelemetry.Extensions.Hosting' = $telemetry
@@ -128,6 +131,32 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
             throw "$name ($target) 不应依赖 Web 运行时"
         }
     }
+}
+
+function Test-ZStackReportDemo($app, $target) {
+    $scenarios = @(
+        @{ Parameters = @(); Expected = 'format=csv rows=2' }
+        @{ Parameters = @('--environment=Development'); Expected = 'format=csv rows=3' }
+        @{ Parameters = @('--environment=Development', '--Reports:Orders:Limit=1', '--Reports:Orders:Format=tsv'); Expected = 'format=tsv rows=1' }
+    )
+    foreach ($scenario in $scenarios) {
+        $parameters = $scenario.Parameters
+        $lines = @(Invoke-ZStackDotnet $app @parameters)
+        if ($lines -notcontains "ReportDemo | $($scenario.Expected)" -or
+            @($lines -match 'Finished report\.orders with ok in ').Count -ne 1) {
+            throw "ReportDemo ($target) 配置优先级、临时文件读写或计时日志验证失败。"
+        }
+    }
+
+    # 无效值既不能通过启动校验，也不能出现在日志里。
+    foreach ($value in '0', 'private-invalid-number') {
+        $lines = @(& dotnet $app "--Reports:Orders:Limit=$value" 2>&1)
+        if ($LASTEXITCODE -ne 2 -or !($lines -match 'ReportDemo \| invalid Reports:Orders') -or
+            $lines -match 'private-invalid-number|report\.orders|rows=') {
+            throw "ReportDemo ($target) 选项校验或错误脱敏验证失败。"
+        }
+    }
+    Write-Host "ReportDemo ($target) 已验证目录默认值、环境和命令行覆盖、选项校验、临时文件与计时。"
 }
 
 function Invoke-ZStackDatabase($executable, $config, $operation) {
@@ -249,6 +278,7 @@ try {
         'ZStack.Exceptions', 'ZStack.AspNetCore.Exceptions', 'ZStack.AspNetCore.UnifyResult',
         'ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore',
         'ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis',
+        'ZStack.Configuration.Yaml', 'ZStack.Options', 'ZStack.IO', 'ZStack.Diagnostics',
         'ZStack.QingTui', 'ZStack.QingTui.AspNetCore', 'ZStack.QingTui.Redis',
         'ZStack.Messaging.EasyNetQ', 'ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console',
         'ZStack.Hangfire.Redis', 'ZStack.Hangfire.PostgreSql', 'ZStack.Hangfire.Serilog', 'ZStack.Hangfire.AspNetCore')
@@ -384,6 +414,14 @@ try {
         'ZStack.AspNetCore', 'ZStack.AspNetCore.UnifyResult', 'ZStack.AspNetCore.OpenApi')
     Test-ZStackConsumer $build 'ApiResultsDemo' $version $targets ($errors + $docs + 'ZStack.AspNetCore.UnifyResult')
     Test-ZStackConsumer $build 'ZStack.Configuration.Tests' $version $targets @('ZStack.Configuration')
+    Test-ZStackConsumer $build 'ZStack.Configuration.Yaml' $version $targets @('ZStack.Configuration')
+    $directory = @('ZStack.Configuration', 'ZStack.Configuration.Yaml')
+    Test-ZStackConsumer $build 'ZStack.Configuration.Yaml.Tests' $version $targets $directory
+    foreach ($library in 'ZStack.Options', 'ZStack.IO', 'ZStack.Diagnostics') {
+        Test-ZStackConsumer $build $library $version $targets @()
+        Test-ZStackConsumer $build "$library.Tests" $version $targets @($library)
+    }
+    Test-ZStackConsumer $build 'ReportDemo' $version $targets ($directory + 'ZStack.Options' + 'ZStack.IO' + 'ZStack.Diagnostics')
     Test-ZStackConsumer $build 'ZStack.AspNetCore.Tests' $version $targets @('ZStack.Configuration', 'ZStack.AspNetCore')
     Test-ZStackConsumer $build 'ZStack.Logging.Serilog' $version $targets @()
     Test-ZStackConsumer $build 'ZStack.Logging.Serilog.Tests' $version $targets @('ZStack.Logging.Serilog')
@@ -392,7 +430,7 @@ try {
     Test-ZStackConsumer $build 'ZStack.OpenTelemetry.AspNetCore' $version $targets @('ZStack.OpenTelemetry')
     Test-ZStackConsumer $build 'OpenTelemetryDemo' $version $targets @('ZStack.OpenTelemetry')
     Test-ZStackConsumer $build 'ZStack.OpenTelemetry.Tests' $version $targets @(
-        'ZStack.QingTui', 'ZStack.QingTui.AspNetCore',
+        'ZStack.Diagnostics', 'ZStack.QingTui', 'ZStack.QingTui.AspNetCore',
         'ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Caching',
         'ZStack.Messaging.EasyNetQ', 'ZStack.Hangfire')
     Test-ZStackConsumer $build 'ZStack.SqlSugar' $version $targets @()
@@ -467,6 +505,10 @@ try {
                 throw "EventBusDemo ($target) 消息收发验证失败。"
             }
         }
+        $reportDemo = Join-Path $build "published/ReportDemo/$target"
+        Invoke-ZStackDotnet publish 'samples/ReportDemo/ReportDemo.csproj' @consumer -f $target `
+            --no-build --no-restore -c Release -o $reportDemo
+        Test-ZStackReportDemo (Join-Path $reportDemo 'ReportDemo.dll') $target
         $extensionsDemo = Join-Path $build "published/ExtensionsDemo/$target"
         Invoke-ZStackDotnet publish 'samples/ExtensionsDemo/ExtensionsDemo.csproj' @consumer -f $target `
             --no-build --no-restore -c Release -o $extensionsDemo

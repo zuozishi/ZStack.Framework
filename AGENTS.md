@@ -4,7 +4,9 @@
 
 ## 结构
 
-- `src/ZStack.Configuration` 提供目录默认值，独立于 Web 宿主。
+- `src/ZStack.Configuration` 提供 JSON 和 INI 目录默认值。`src/ZStack.Configuration.Yaml` 按需扩展格式，沿用同一套目录、冲突和优先级规则。基础包不引入 YAML 解析器。
+- `src/ZStack.Options` 显式注册配置节和命名选项。保持原生 Options 生命周期，绑定和校验错误不得输出配置原值。
+- `src/ZStack.IO` 只在可信目录创建并清理自己持有的临时文件。`src/ZStack.Diagnostics` 通过 TimeProvider 计时，使用固定操作名，禁止记录参数、返回值和异常正文。用 [ReportDemo](samples/ReportDemo/Program.cs) 验证四个模块的组合行为。
 - `src/ZStack.AspNetCore` 提供可选的 Problem Details 处理，应用自行组织路由和授权。
 - `src/ZStack.Exceptions` 提供独立的业务异常，`src/ZStack.AspNetCore.Exceptions` 将明确公开的 4xx 提示交给 Web 错误处理器。内部异常、上游消息和校验原值不得写入响应。
 - `src/ZStack.AspNetCore.UnifyResult` 仅包装显式标记的端点。保持 HTTP 状态、响应头和 OpenAPI 模型一致。用 `samples/ApiResultsDemo` 对照原始响应和统一响应。Web API 模板可分别启用 `--exceptions` 和 `--unify-result`。

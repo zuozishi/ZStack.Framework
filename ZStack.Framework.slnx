@@ -28,6 +28,10 @@
     <Project Path="src/ZStack.Serialization.Json/ZStack.Serialization.Json.csproj" />
     <Project Path="src/ZStack.AspNetCore.Json/ZStack.AspNetCore.Json.csproj" />
     <Project Path="src/ZStack.Configuration/ZStack.Configuration.csproj" />
+    <Project Path="src/ZStack.Configuration.Yaml/ZStack.Configuration.Yaml.csproj" />
+    <Project Path="src/ZStack.Options/ZStack.Options.csproj" />
+    <Project Path="src/ZStack.IO/ZStack.IO.csproj" />
+    <Project Path="src/ZStack.Diagnostics/ZStack.Diagnostics.csproj" />
     <Project Path="src/ZStack.OpenTelemetry/ZStack.OpenTelemetry.csproj" />
     <Project Path="src/ZStack.OpenTelemetry.AspNetCore/ZStack.OpenTelemetry.AspNetCore.csproj" />
   </Folder>
@@ -58,6 +62,10 @@
     <Project Path="tests/ZStack.AspNetCore.Json.Tests/ZStack.AspNetCore.Json.Tests.csproj" />
     <Project Path="tests/ZStack.OpenTelemetry.Tests/ZStack.OpenTelemetry.Tests.csproj" />
     <Project Path="tests/ZStack.Configuration.Tests/ZStack.Configuration.Tests.csproj" />
+    <Project Path="tests/ZStack.Configuration.Yaml.Tests/ZStack.Configuration.Yaml.Tests.csproj" />
+    <Project Path="tests/ZStack.Options.Tests/ZStack.Options.Tests.csproj" />
+    <Project Path="tests/ZStack.IO.Tests/ZStack.IO.Tests.csproj" />
+    <Project Path="tests/ZStack.Diagnostics.Tests/ZStack.Diagnostics.Tests.csproj" />
     <Project Path="tests/ZStack.TemplateTests/ZStack.TemplateTests.csproj" />
   </Folder>
   <Folder Name="/templates/">
@@ -70,6 +78,7 @@
     <Project Path="samples/ApiResultsDemo/ApiResultsDemo.csproj" />
     <Project Path="samples/OpenApiDemo/OpenApiDemo.csproj" />
     <Project Path="samples/ExtensionsDemo/ExtensionsDemo.csproj" />
+    <Project Path="samples/ReportDemo/ReportDemo.csproj" />
     <Project Path="samples/JsonDemo/JsonDemo.csproj" />
     <Project Path="samples/SerilogDemo/SerilogDemo.csproj" />
     <Project Path="samples/CacheDemo/CacheDemo.csproj" />

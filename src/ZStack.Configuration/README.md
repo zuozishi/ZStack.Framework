@@ -2,6 +2,8 @@
 
 把目录中的 JSON 和 INI 作为 .NET 宿主的启动默认值。通用宿主和 Web 应用都使用相同入口。
 
+需要同时读取 `.yaml`、`.yml` 时，另装 `ZStack.Configuration.Yaml`，引入同名命名空间并将下方调用改为 `builder.AddZStackDirectoryDefaultsWithYaml()`。同一宿主只选一个入口。基础包不依赖 YAML 解析器。
+
 ```csharp
 using Microsoft.Extensions.Hosting;
 using ZStack.Configuration;

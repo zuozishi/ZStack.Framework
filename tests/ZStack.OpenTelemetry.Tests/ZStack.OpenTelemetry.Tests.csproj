@@ -4,6 +4,7 @@
     <ProjectReference Include="../../src/ZStack.QingTui.AspNetCore/ZStack.QingTui.AspNetCore.csproj" />
     <Compile Include="../ZStack.QingTui.AspNetCore.Tests/WebhookFixture.cs" Link="WebhookFixture.cs" />
     <ProjectReference Include="../../src/ZStack.Caching/ZStack.Caching.csproj" />
+    <ProjectReference Include="../../src/ZStack.Diagnostics/ZStack.Diagnostics.csproj" />
     <ProjectReference Include="../../src/ZStack.SqlSugar/ZStack.SqlSugar.csproj" />
     <ProjectReference Include="../../src/ZStack.Messaging.EasyNetQ/ZStack.Messaging.EasyNetQ.csproj" />
     <ProjectReference Include="../../src/ZStack.Hangfire/ZStack.Hangfire.csproj" />

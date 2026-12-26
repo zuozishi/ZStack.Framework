@@ -13,7 +13,11 @@ public static class DirectoryDefaultsExtensions
     /// <param name="builder">当前通用宿主或 Web 应用的构建器。</param>
     /// <param name="directory">相对于内容根目录的配置目录。</param>
     public static void AddZStackDirectoryDefaults(
-        this IHostApplicationBuilder builder, string directory = "Configuration")
+        this IHostApplicationBuilder builder, string directory = "Configuration") =>
+        AddDirectoryDefaults(builder, directory, null);
+
+    internal static void AddDirectoryDefaults(
+        IHostApplicationBuilder builder, string directory, DirectoryFileReader? readAdditional)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
@@ -26,12 +30,13 @@ public static class DirectoryDefaultsExtensions
         {
             var comparison = OperatingSystem.IsWindows()
                 ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            if (previous.Root.Equals(root, comparison) && previous.Environment == environment)
+            if (previous.Root.Equals(root, comparison) && previous.Environment == environment &&
+                previous.ReadAdditional == readAdditional)
             {
                 return;
             }
 
-            throw new InvalidOperationException("同一宿主只能注册一组目录和环境默认值。");
+            throw new InvalidOperationException("同一宿主只能选择一组配置目录、环境和文件格式。");
         }
 
         if (builder.Configuration is not IConfigurationRoot configuration)
@@ -40,12 +45,12 @@ public static class DirectoryDefaultsExtensions
         }
 
         // 先完成解析和冲突检查，再追加一次。插入或替换既有源可能重建提供器并丢失运行时赋值。
-        var values = DirectoryDefaultsLoader.Load(root, environment);
+        var values = new DirectoryDefaultsLoader(readAdditional).Load(root, environment);
         var providers = configuration.Providers.ToArray();
         var missing = values.Where(pair => !providers.Any(p => p.TryGet(pair.Key, out _))).ToArray();
         builder.Configuration.AddInMemoryCollection(missing);
-        builder.Properties[key] = new Registration(root, environment);
+        builder.Properties[key] = new Registration(root, environment, readAdditional);
     }
 
-    private sealed record Registration(string Root, string Environment);
+    private sealed record Registration(string Root, string Environment, DirectoryFileReader? ReadAdditional);
 }

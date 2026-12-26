@@ -31,6 +31,10 @@
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Serialization.Json'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore.Json'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.SqlSugar.Caching'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Configuration.Yaml'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Options'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.IO'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Diagnostics'))" />
     <ProjectReference Remove="@(_Library)" />
     <PackageVersion Include="@(_Library->'%(Filename)')" Version="[$(Version)]" />
     <PackageReference Include="@(_Library->'%(Filename)')" />

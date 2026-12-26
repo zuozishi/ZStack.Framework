@@ -23,6 +23,7 @@ builder.Services.AddZStackOpenTelemetry(builder.Configuration)
 |---|---|
 | `OpenTelemetry:ServiceName`、`ServiceNameSpace`、`ServiceVersion` | 原键保留。`OTEL_SERVICE_NAME` 优先于配置节。对照部署环境确认实际服务名和版本 |
 | `OpenTelemetry:Metrics`、`Traces` | 使用精确名称数组，分别对应 Meter 和 ActivitySource。移除通配符或重复名称。订阅名称不会创建对应的信号 |
+| 业务耗时 | 启用 OpenTelemetry 后已订阅 [ZStack.Diagnostics](Diagnostics.md)。由应用调用 `Measure` 或 `MeasureAsync` 创建跨度，使用固定操作名并根据 `zstack.result` 区分成功、失败和取消 |
 | 固定 AlwaysOn | `SamplingRatio` 默认 1，按比例采样根跨度。父级已经决定的采样状态向下传播。0 也会接收采样的上游请求 |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | 保留通用基址。默认 gRPC，选择 `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` 时自动追加信号路径。不要把凭据放入基址 |
 | 日志与异常 | 接入指标和追踪后，应用自行配置日志。默认不向 OTLP 转发日志或自动附加异常内容 |

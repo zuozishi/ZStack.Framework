@@ -37,6 +37,7 @@ public static class TelemetryExtensions
                 traces.SetSampler(new ParentBasedSampler(new TraceIdRatioBasedSampler(settings.SamplingRatio)))
                     .AddHttpClientInstrumentation()
                     .AddSource("SqlSugar", "ZStack.Messaging.EasyNetQ", "ZStack.Hangfire", "ZStack.Caching")
+                    .AddSource("ZStack.Diagnostics")
                     .AddSource("ZStack.QingTui", "ZStack.QingTui.Redis", "ZStack.QingTui.AspNetCore")
                     .AddProcessor(new HttpPrivacyProcessor());
                 if (settings.Traces.Length > 0)
