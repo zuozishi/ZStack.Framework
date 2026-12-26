@@ -9,6 +9,7 @@
     <ProjectReference Include="../ZStack.Hangfire/ZStack.Hangfire.csproj" />
     <PackageReference Include="IdentityStream.Hangfire.Console" />
     <PackageReference Include="Hangfire.Console.Extensions" />
+    <EmbeddedResource Include="ReadOnlyProgress.js" />
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

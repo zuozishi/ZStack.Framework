@@ -35,6 +35,7 @@ internal static class ConsoleDashboard
                 TextColor = appearance.Text,
                 TimestampColor = appearance.Timestamp
             });
+            DashboardRoutes.AddJavaScript(typeof(ConsoleDashboard).Assembly, "ZStack.Hangfire.Console.ReadOnlyProgress.js");
             _installed = appearance;
         }
     }
