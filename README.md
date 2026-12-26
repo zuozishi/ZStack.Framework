@@ -6,9 +6,11 @@
 |---|---|---|
 | [ZStack.Configuration](src/ZStack.Configuration/README.md) | `builder.AddZStackDirectoryDefaults()` | 按环境合并 JSON 和 INI，补齐宿主缺少的配置键 |
 | [ZStack.AspNetCore](src/ZStack.AspNetCore/README.md) | `services.AddZStackProblemDetails()` | 处理未捕获异常和 MVC 模型验证失败，保留应用返回的状态码与正文 |
-| [ZStack.SqlSugar](src/ZStack.SqlSugar/README.md) | `services.AddZStackSqlSugar(section)` | 默认库和命名库、仓储、事务、分页及命令诊断 |
+| [ZStack.SqlSugar](src/ZStack.SqlSugar/README.md) | `services.AddZStackSqlSugar(section)` | 默认库和命名库、仓储、事务、分页、实体审计和慢 SQL 诊断 |
+| [ZStack.Ids](src/ZStack.Ids/README.md) | `services.AddZStackIds(workerId: 17)` | 独立雪花 ID 生成器，节点编号由部署方独占分配 |
+| [ZStack.Ids.Redis](src/ZStack.Ids.Redis/README.md) | `services.AddZStackRedisIds(o => o.KeyPrefix = "orders:dev")` | 由宿主提供 Redis 连接，按租约分配并续期 WorkerId |
 
-三个包互不依赖。仅引用包不会注册服务、映射端点或加载配置。`0.0.0-local` 仅供本地验证。
+Redis 适配包依赖 `ZStack.Ids`，其余四个包可独立使用。仅引用包不会注册服务、映射端点或加载配置。`0.0.0-local` 仅供本地验证。
 
 ## 项目模板
 
@@ -34,9 +36,9 @@ dotnet build ZStack.Framework.slnx -c Release --no-restore
 dotnet test ZStack.Framework.slnx -c Release --no-build
 ```
 
-使用 PowerShell 7 运行与 CI 相同的检查。脚本先构建并打包，核对各目标的 DLL、PDB 和包说明。随后在独立缓存中还原本次生成的包，比较文件哈希，验证三个示例分别引用单个包、Web 测试组合引用两个包，并发布和运行 SQLite 示例。最后针对这些包逐项目、逐目标运行测试，任一组未执行用例即报错。
+使用 PowerShell 7 运行与 CI 相同的检查。脚本先构建并打包，核对各目标的 DLL、PDB 和包说明。随后在独立缓存中还原本次生成的包，比较文件哈希，核对各示例、运行库与测试项目的包依赖，并发布和运行 SQLite 示例。只有显式引用 Redis 适配包的项目才会引入 Redis 客户端。最后针对这些包逐项目、逐目标运行测试，任一组未执行用例即报错。
 
-模板测试会在临时目录安装本次打出的模板，在两个目标框架上生成控制台、最小 Web 和带目录配置的 Web 项目。测试覆盖还原、运行、发布和从其他工作目录启动。测试报告位于 `artifacts/results`。部署验证在隔离目录安装本次打包的工具，试跑主库升级、种子更新、重复执行、租户分表及实体建表。验证通过后，三个运行库、符号包、两个模板包和部署工具包写入 `artifacts/packages`。脚本不会发布包。
+模板测试会在临时目录安装本次打出的模板，在两个目标框架上生成控制台、最小 Web 和带目录配置的 Web 项目。测试覆盖还原、运行、发布和从其他工作目录启动。测试报告位于 `artifacts/results`。部署验证在隔离目录安装本次打包的工具，试跑主库升级、种子更新、重复执行、租户分表、实体建表、增量加列和强类型种子。验证通过后，五个运行库、符号包、两个模板包和部署工具包写入 `artifacts/packages`。脚本不会发布包。
 
 ```powershell
 pwsh -NoProfile -File ./eng/verify.ps1
@@ -77,7 +79,7 @@ dotnet run --project samples/SqlSugarDemo -f net10.0
 dotnet run --project samples/SqlSugarDemo -f net11.0
 ```
 
-[配置 Schema](schemas/sqlsugar.schema.json) 描述运行时字段。[迁移说明](docs/migration/SqlSugar.md) 覆盖数据库驱动、租户路由、事务、缓存与回退。两个项目模板默认均不引入 SqlSugar。
+[配置 Schema](schemas/sqlsugar.schema.json) 描述运行时字段。[迁移说明](docs/migration/SqlSugar.md) 覆盖数据库驱动、租户路由、事务、缓存、发号、自动赋值与回退。每个库可单独开启对象写入规则和慢命令日志。两个项目模板默认均不引入 SqlSugar。
 
 ## 数据库部署工具
 
@@ -92,15 +94,31 @@ dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config sa
 
 `status` 核对版本和脚本校验值。`apply` 提交待执行脚本，首次创建文件需要 `--create`。主库示例包含结构、种子和增量更新。`Sales` 示例按月份建表和索引。SQLite 在内存试跑，服务端数据库的 `plan` 只核对历史。MySQL 与 Oracle 需显式确认部分提交风险。完整命令和各库限制见[工具说明](tools/ZStack.Database.Deploy/README.md)。
 
-[CodeFirst 示例](samples/DatabaseDeployment/codefirst.json)从[版本化实体](samples/DatabaseDeployment/Models/CategoryV1.cs)创建新表，再执行 SQL 种子和索引版本。只加载 `--assembly` 明确指定的可信程序集，已有表的变更使用新 SQL 版本。
+[CodeFirst 示例](samples/DatabaseDeployment/codefirst.json)从[版本化实体](samples/DatabaseDeployment/Models/CategoryV1.cs)创建新表，再执行 SQL 种子和索引版本。只加载 `--assembly` 明确指定的可信程序集，[增量示例](samples/DatabaseDeployment/incremental.json)通过 `AddColumns` 为已登记的实体表追加可空列。`Seed` 默认只插入缺失行，`Upsert` 必须列出可更新列。其他结构变更继续使用新 SQL 版本。
 
 ```powershell
 dotnet build samples/DatabaseDeployment/Models -c Release -f net10.0
 $model = 'samples/DatabaseDeployment/Models/bin/Release/net10.0/DeploymentModels.dll'
 dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config samples/DatabaseDeployment/codefirst.json --assembly $model
+dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config samples/DatabaseDeployment/incremental.json --assembly $model
 ```
 
-实库联调使用 `eng/verify-server.ps1`。先构建 Release 解决方案，通过 `ZSTACK_TEST_CONNECTION` 提供独立空测试库，再运行 `pwsh -NoProfile -File ./eng/verify-server.ps1 -Provider PostgreSQL -Framework net10.0`。也可选 `SqlServer`、`MySql` 或 `Oracle`。测试会写表并注入主键冲突，仅允许 `zstack_test_` 前缀的专用库或 Oracle 用户。MySQL 与 Oracle 测试会有意留下未完成记录，切勿连接业务库。
+## 实库验证
+
+默认验证使用临时 SQLite 和固定 WorkerId。要验证 [Redis 租约](tests/ZStack.Ids.Tests)，可在运行 `eng/verify.ps1` 前设置 `ZSTACK_TEST_REDIS`，值为独立临时实例的回环 IP 和端口，例如 `127.0.0.1:16379`。测试会写入随机前缀的租约键并模拟失租。
+
+服务端联调需要先构建 Release。每次、每个框架使用新的空测试库，名称以 `zstack_test_` 开头，Oracle 使用同前缀的测试用户。通过机密配置提供连接串。脚本会建表、写数据并注入冲突，MySQL 和 Oracle 会有意保留未完成记录。禁止连接业务库。
+
+| 入口 | 需要的环境变量 | 验证内容 |
+|---|---|---|
+| [verify-server.ps1](eng/verify-server.ps1) | `ZSTACK_TEST_CONNECTION` | 单库分阶段部署、幂等与冲突处理 |
+| [verify-runtime.ps1](eng/verify-runtime.ps1) | `ZSTACK_RUNTIME_MAIN`、`ZSTACK_RUNTIME_SALES` | 主库和租户库的路由、写入、精度、事务及分页。加 `-WithDeployment` 先在主库验证部署，再核对种子行 |
+
+```powershell
+pwsh -NoProfile -File ./eng/verify-runtime.ps1 -Provider PostgreSQL -Framework net10.0 -WithDeployment
+```
+
+`-Provider` 还可选 `SqlServer`、`MySql` 或 `Oracle`，`-Framework` 还可选 `net11.0`。联调报告位于 `artifacts/server-tests`。
 
 ## 设计和迁移
 

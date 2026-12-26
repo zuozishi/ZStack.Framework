@@ -154,7 +154,7 @@ internal abstract class ServerAdapter : IDatabaseAdapter
                 long? rows = null;
                 if (step.Models.Length > 0)
                 {
-                    CodeFirstRunner.Create(db, tx, step, token, BeforeWrite);
+                    rows = CodeFirstRunner.Execute(db, tx, step, token, BeforeWrite);
                 }
                 else
                 {

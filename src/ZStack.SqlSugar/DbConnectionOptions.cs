@@ -38,6 +38,9 @@ public sealed class DbConnectionConfig
 
     /// <summary>实体映射设置。</summary>
     public DbSettings DbSettings { get; set; } = new();
+
+    /// <summary>当前数据源的对象写入与慢命令设置。</summary>
+    public AopSettings AopSettings { get; set; } = new();
 }
 
 /// <summary>只影响运行时映射，不执行结构变更。</summary>
@@ -45,6 +48,25 @@ public sealed class DbSettings
 {
     /// <summary>将标有 SugarTable 或 SugarColumn 且没有显式名称的标识符转换为下划线命名。</summary>
     public bool EnableUnderLine { get; set; }
+}
+
+/// <summary>显式选择需要自动赋值的字段与慢命令阈值。所有行为默认关闭。</summary>
+public sealed class AopSettings
+{
+    /// <summary>为缺失值的非自增 long、Guid 和 string 主键生成标识。long 需要注册 SqlSugarLongIdGenerator。</summary>
+    public bool EnableIdAutoFill { get; set; }
+
+    /// <summary>创建时间的 CLR 属性名。对象插入时补空值，对象更新时忽略。</summary>
+    public List<string> CreateTimeFields { get; set; } = [];
+
+    /// <summary>更新时间的 CLR 属性名。对象插入时补空值，对象更新时刷新。</summary>
+    public List<string> UpdateTimeFields { get; set; } = [];
+
+    /// <summary>达到阈值时按 Warning 级别记录脱敏命令日志并标记追踪。</summary>
+    public bool EnableSlowSqlLog { get; set; }
+
+    /// <summary>慢命令阈值，单位毫秒，必须大于零。</summary>
+    public long SlowSqlTime { get; set; } = 5000;
 }
 
 internal sealed class ConnectionOptionsSetup(string path) : IValidateOptions<DbConnectionOptions>
@@ -97,6 +119,22 @@ internal sealed class ConnectionOptionsSetup(string path) : IValidateOptions<DbC
             if (item?.DbSettings is null)
             {
                 return ValidateOptionsResult.Fail($"{prefix} 或其 DbSettings 不能为空。");
+            }
+
+            var aop = item.AopSettings;
+            if (aop is null || aop.SlowSqlTime <= 0)
+            {
+                return ValidateOptionsResult.Fail($"{prefix}:AopSettings 不能为空，SlowSqlTime 必须大于零。");
+            }
+
+            var fields = new HashSet<string>(StringComparer.Ordinal);
+            if (aop.CreateTimeFields is null || aop.UpdateTimeFields is null ||
+                aop.CreateTimeFields.Concat(aop.UpdateTimeFields).Any(field =>
+                    string.IsNullOrWhiteSpace(field) || field.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)) ||
+                    !fields.Add(field)))
+            {
+                return ValidateOptionsResult.Fail(
+                    $"{prefix}:AopSettings 中的 CreateTimeFields、UpdateTimeFields 不能包含空白、重复或重叠的属性名。");
             }
 
             if (string.IsNullOrWhiteSpace(item.ConfigId) || item.ConfigId != item.ConfigId.Trim() ||

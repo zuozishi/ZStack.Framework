@@ -13,9 +13,11 @@ public sealed class AdapterTests
     public void ConfigSelectsAnActualDriverWithoutOpeningIt(string type, string connection, string driver, bool atomic)
     {
         using var db = new DeploymentFixture();
-        db.ConfigureSource(new[]
+        db.ConfigureSource(new object[]
         {
-            new { Version = 1, CodeFirst = new[] { typeof(CatalogRow).FullName } }
+            new { Version = 1, CodeFirst = new[] { typeof(CatalogRow).FullName } },
+            new { Version = 2, AddColumns = new[] { typeof(CatalogV2).FullName } },
+            new { Version = 3, Seed = new { Source = typeof(CatalogSeedV2).FullName } }
         }, connection, type: type);
         var request = Request.Parse(["plan", "--config", db.Config, "--assembly", typeof(CatalogRow).Assembly.Location]);
         var deployment = Deployment.Load(request);
@@ -26,11 +28,13 @@ public sealed class AdapterTests
         using var unopened = adapter.OpenConnection();
         Assert.Equal(driver, unopened.GetType().Name);
         Assert.Equal(ConnectionState.Closed, unopened.State);
-        var step = Assert.Single(deployment.Migrations);
-        Assert.Equal(adapter.Type, Assert.Single(step.Models).Provider);
+        Assert.All(deployment.Migrations, step => Assert.Equal(adapter.Type, Assert.Single(step.Models).Provider));
         var session = new ReadOnlySession();
         var report = Migrator.Execute(session, deployment, request, false, TestContext.Current.CancellationToken);
-        Assert.Equal("listed", Assert.Single(report.Steps).State);
+        Assert.All(report.Steps, step => Assert.Equal("listed", step.State));
+        Assert.Equal("catalog.note", Assert.Single(report.Steps[1].AddedColumns));
+        Assert.Equal("InsertOnly", report.Steps[2].SeedMode);
+        Assert.Null(report.Steps[2].ChangedRows);
         Assert.Equal("metadata", report.PlanMode);
         Assert.Equal(0, report.CurrentVersion);
         Assert.Throws<InputError>(() => Deployment.Load(request with { Command = "apply", Create = true }));

@@ -1,0 +1,24 @@
+{
+  "$schema": "../../schemas/database-deployment.schema.json",
+  "DbConnection": {
+    "ConnectionConfigs": [
+      { "ConfigId": "Main", "DbType": "Sqlite", "ConnectionString": "Data Source=incremental.db;Mode=ReadWrite" }
+    ]
+  },
+  "DatabaseDeployment": {
+    "Main": [
+      { "Version": 1, "CodeFirst": ["DeploymentModels.ProductV1"] },
+      { "Version": 2, "Seed": { "Source": "DeploymentModels.ProductsV1" } },
+      { "Version": 3, "AddColumns": ["DeploymentModels.ProductV2"] },
+      {
+        "Version": 4,
+        "Seed": {
+          "Source": "DeploymentModels.ProductsV2",
+          "Mode": "Upsert",
+          "UpdateColumns": ["note"]
+        }
+      },
+      { "Version": 5, "Seed": { "Source": "DeploymentModels.ProductsV3", "Mode": "InsertOnly" } }
+    ]
+  }
+}

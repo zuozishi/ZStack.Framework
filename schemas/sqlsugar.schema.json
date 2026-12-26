@@ -33,6 +33,37 @@
               },
               "ConnectionString": { "type": "string", "pattern": "\\S" },
               "IsAutoCloseConnection": { "type": "boolean", "default": true },
+              "AopSettings": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "EnableIdAutoFill": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "插入时补齐缺失的非自增 long、Guid 或 string 主键。long 需注册 SqlSugarLongIdGenerator。"
+                  },
+                  "CreateTimeFields": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": { "type": "string", "pattern": "^\\S+$" },
+                    "description": "创建时间 CLR 属性名，按大小写匹配。对象插入时补空值，更新时忽略。"
+                  },
+                  "UpdateTimeFields": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": { "type": "string", "pattern": "^\\S+$" },
+                    "description": "更新时间 CLR 属性名，不得与 CreateTimeFields 重复。对象插入时补空值，更新时刷新。"
+                  },
+                  "EnableSlowSqlLog": { "type": "boolean", "default": false },
+                  "SlowSqlTime": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9223372036854775807,
+                    "default": 5000,
+                    "description": "慢命令阈值，单位毫秒。达到阈值时记录脱敏警告并标记追踪。"
+                  }
+                }
+              },
               "DbSettings": {
                 "type": "object",
                 "additionalProperties": false,

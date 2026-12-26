@@ -61,6 +61,58 @@ public sealed class Order
 - `IsAutoCloseConnection` 默认开启。SQLite 的 `:memory:` 数据库若需在多条命令间保留数据，请关闭自动断连。文件连接省略模式时使用 `ReadWrite`，允许 `ReadOnly`，拒绝自动建库模式及 `file:` URI。
 - `DbSettings:EnableUnderLine` 默认关闭。开启后对没有显式名称的 `[SugarTable]` 和 `[SugarColumn]` 使用下划线命名，保留显式映射。其他客户端设置可通过 `services.Configure<DbConnectionOptions>` 设置 `ConfigureClient` 回调。回调可能因不同作用域多次执行。
 
+## 对象写入与慢命令
+
+在需要的 `ConnectionConfigs` 项内加入 `AopSettings`。以下示例开启主键、时间和慢命令处理。所有功能默认关闭。
+
+```json
+{
+  "DbType": "Sqlite",
+  "ConnectionString": "Data Source=orders.db;Mode=ReadWrite",
+  "AopSettings": {
+    "EnableIdAutoFill": true,
+    "CreateTimeFields": ["CreatedAt"],
+    "UpdateTimeFields": ["UpdatedAt"],
+    "EnableSlowSqlLog": true,
+    "SlowSqlTime": 5000
+  }
+}
+```
+
+- `Insertable(entity)` 只给缺少值的非自增主键赋值。`Guid` 及可空类型使用新 GUID，空字符串使用无连字符的 32 位 GUID。`long` 及可空类型在值为 0 或 null 时调用 `SqlSugarLongIdGenerator`。缺少生成器、返回非正数或发号失败会中止写入。数据库自增、序列、服务器表达式及忽略字段由各自的映射控制。
+- 时间字段按 **CLR 属性名** 区分大小写匹配，支持 `DateTime`、`DateTimeOffset` 及其可空类型。插入时只补 null 或默认值。`Updateable(entity)` 忽略创建时间并刷新更新时间。两份名单不能重叠。赋值使用作用域中 `TimeProvider` 的 UTC 时间，未注册时使用 `TimeProvider.System`。数据库的时区与精度需配合目标驱动验证。
+- 应用可为每个作用域注册 `SqlSugarEntityAudit`，在普通可写字段设置当前操作人等业务值。回调按注册顺序执行，收到逻辑库名、原始属性值和 SqlSugar 的 `DataFilterModel`。内置时间字段与主键不会交给审计回调。
+- SqlSugar 在构造对象命令时就可能触发回调，构建 SQL、带列筛选的更新等操作也可能使用临时对象。回调应仅负责给字段赋值，不应据此推断写入成功。表达式 `SetColumns`、原始 SQL、批量导入等路径必须自行明确写入列。自定义 `ConfigureClient` 如替换 `DataExecuting` 或日志事件，也会覆盖对应的内置处理。
+
+在 `builder.Build()` 之前注册长整型生成器。下面使用应用另行注册的 `ZStack.Ids.IIdGenerator`，数据访问包没有对发号包的强制依赖。
+
+```csharp
+builder.Services.AddScoped<SqlSugarLongIdGenerator>(sp =>
+{
+    var ids = sp.GetRequiredService<ZStack.Ids.IIdGenerator>();
+    return source => ids.NextId();
+});
+```
+
+如应用提供 `ICurrentUser` 且 `Id` 为 `long`，可按以下方式设置 `UpdatedBy`。
+
+```csharp
+builder.Services.AddScoped<SqlSugarEntityAudit>(sp =>
+{
+    var user = sp.GetRequiredService<ICurrentUser>();
+    return (source, value, field) =>
+    {
+        if (field.PropertyName == "UpdatedBy" &&
+            field.EntityColumnInfo.PropertyInfo.PropertyType == typeof(long))
+        {
+            field.SetValue(user.Id);
+        }
+    };
+});
+```
+
+`EnableSlowSqlLog` 开启后，耗时达到 `SlowSqlTime` 毫秒的命令产生一次 `Warning` 日志，事件号 `1001`，名称 `SlowCommand`。追踪标记 `zstack.sql.slow=true` 与 `zstack.sql.threshold_ms`。阈值必须为正数，默认 5000 毫秒。日志和追踪不包含原始 SQL、参数、连接字符串或异常对象。
+
 ## 本地事务与分页
 
 ```csharp
@@ -74,8 +126,8 @@ await db.ExecuteInTransactionAsync(async (client, ct) =>
 
 ## 运行边界
 
-启动时校验配置，配置变更需重启。不会自动建库、更新结构、播种、填充 ID 或配置全局雪花发号器。字段赋值和主键策略由业务与数据库决定。发布时可单独使用 `ZStack.Database.Deploy` 工具（`zstack-db`）执行版本化 CodeFirst 建表和 SQL。部署驱动只随工具安装，应用仍自行选用运行时驱动。
+启动时校验配置，配置变更需重启。启动和首次取库不会建库、改表或播种。自动赋值按数据源启用，框架不会配置全局雪花发号器。发布时可单独使用 `ZStack.Database.Deploy` 工具（`zstack-db`）执行版本化 CodeFirst 建表和 SQL。部署驱动只随工具安装，应用仍自行选用运行时驱动。
 
 查询缓存需要显式调用 `WithCache`，同一宿主的同一数据源共享进程内缓存。本地事务中的查询绕过共享缓存，未提交的数据不会写入缓存。提交后由应用负责缓存失效管理。
 
-命令日志类别为 `ZStack.SqlSugar.Command`，追踪源为 `SqlSugar`。模块只记录操作类型、逻辑库名、耗时和结果。驱动异常会传回调用方，应用自定义日志和异常响应需单独控制敏感字段。
+命令日志类别为 `ZStack.SqlSugar.Command`，追踪源为 `SqlSugar`。模块只记录操作类型、逻辑库名、耗时、结果和慢命令阈值。驱动异常会传回调用方，应用自定义日志和异常响应需单独控制敏感字段。

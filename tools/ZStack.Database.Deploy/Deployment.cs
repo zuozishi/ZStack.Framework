@@ -41,11 +41,16 @@ internal sealed record Deployment(string Source, IDatabaseAdapter Adapter, IRead
                 throw new InputError("迁移 Version 必须是严格递增且不重复的正整数。");
             }
 
-            var step = entry switch
+            var step = (entry.Script, entry.CodeFirst, entry.AddColumns, entry.Seed) switch
             {
-                { Script: not null, CodeFirst: null } => Migration.Load(directory, entry.Version, entry.Script, entry.Shards),
-                { Script: null, CodeFirst.Length: > 0, Shards.Length: 0 } => models.Load(entry.Version, entry.CodeFirst),
-                _ => throw new InputError($"版本 {entry.Version} 需指定 Script 或非空 CodeFirst 列表。仅 SQL 支持 Shards。")
+                (not null, null, null, null) => Migration.Load(directory, entry.Version, entry.Script, entry.Shards),
+                (null, { Length: > 0 }, null, null) when entry.Shards.Length == 0 =>
+                    models.Load(entry.Version, entry.CodeFirst),
+                (null, null, { Length: > 0 }, null) when entry.Shards.Length == 0 =>
+                    models.Load(entry.Version, entry.AddColumns, adding: true),
+                (null, null, null, not null) when entry.Shards.Length == 0 =>
+                    models.Seed(entry.Version, entry.Seed),
+                _ => throw new InputError($"版本 {entry.Version} 必须且只能指定 Script、CodeFirst、AddColumns 或 Seed。仅 SQL 支持 Shards。")
             };
             adapter.Validate(step);
             migrations.Add(step);
@@ -152,6 +157,8 @@ internal sealed record Deployment(string Source, IDatabaseAdapter Adapter, IRead
         public required long Version { get; init; }
         public string? Script { get; init; }
         public string[]? CodeFirst { get; init; }
+        public string[]? AddColumns { get; init; }
+        public SeedDefinition? Seed { get; init; }
         public string[] Shards { get; init; } = [];
     }
 }
@@ -165,6 +172,7 @@ internal sealed class Migration(long version, string script, string sql, string[
     public string[] Shards => shards;
     public string Checksum => checksum;
     public EntityModel[] Models { get; } = models ?? [];
+    public SeedPlan? Seed { get; init; }
 
     public static Migration Load(string directory, long version, string path, string[] shards)
     {

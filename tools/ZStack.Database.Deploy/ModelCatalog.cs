@@ -8,16 +8,19 @@ using ZStack.SqlSugar;
 
 namespace ZStack.Database.Deploy;
 
-internal sealed record EntityModel(Type Type, string Table, DbType Provider, bool Underline);
+internal sealed record EntityModel(Type Type, string Table, DbType Provider, bool Underline, EntityColumnInfo[] Columns)
+{
+    public EntityColumnInfo[] Added { get; init; } = [];
+}
 
 internal sealed class ModelCatalog(Request request, DbType provider, bool underline) : IDisposable
 {
-    private readonly HashSet<string> _tables = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, EntityModel> _tables = new(StringComparer.OrdinalIgnoreCase);
     private readonly MemoryCache _metadata = new(new MemoryCacheOptions());
     private Assembly? _assembly;
     private SqlSugarClient? _client;
 
-    public Migration Load(long version, string[] names)
+    public Migration Load(long version, string[] names, bool adding = false)
     {
         if (string.IsNullOrWhiteSpace(request.Assembly) ||
             !request.Assembly.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || !File.Exists(request.Assembly))
@@ -31,6 +34,7 @@ internal sealed class ModelCatalog(Request request, DbType provider, bool underl
             _assembly ??= Assembly.LoadFrom(Path.GetFullPath(request.Assembly));
             _client ??= CreateClient(provider, underline, _metadata);
             var models = new List<EntityModel>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var mapping = new List<object>();
             foreach (var name in names)
             {
@@ -45,42 +49,130 @@ internal sealed class ModelCatalog(Request request, DbType provider, bool underl
                 var info = _client.EntityMaintenance.GetEntityInfo(type);
                 var table = info.DbTableName;
                 var columns = info.Columns.Where(c => !c.IsIgnore).ToArray();
-                if (!Identifier(table) || !_tables.Add(table) || columns.Length == 0 ||
+                if (!Identifier(table) || !seen.Add(table) || columns.Length == 0 ||
                     columns.Any(c => !Identifier(c.DbColumnName)) ||
                     columns.Select(c => c.DbColumnName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != columns.Length)
                 {
                     throw new InputError($"版本 {version} 的表名或列名无效、重复或没有可映射列。");
                 }
 
-                models.Add(new EntityModel(type, table, provider, underline));
+                var model = new EntityModel(type, table, provider, underline, columns);
+                if (adding)
+                {
+                    if (!_tables.TryGetValue(table, out var previous))
+                    {
+                        throw new InputError($"版本 {version} 的 AddColumns 需要此前 CodeFirst 声明的同名表。");
+                    }
+
+                    model = model with { Added = NewColumns(version, previous, model) };
+                }
+                else if (_tables.ContainsKey(table))
+                {
+                    throw new InputError($"版本 {version} 的表已在清单中声明。新增可空列请使用 AddColumns。");
+                }
+
+                _tables[table] = model;
+                models.Add(model);
                 // 使用实际映射与属性建立指纹。其他实体、程序集版本和构建路径不影响已有版本。
                 mapping.Add(new
                 {
                     name,
                     table,
                     Attributes = SugarAttributes(type),
-                    Columns = columns.Select(c => new
-                    {
-                        c.DbColumnName,
-                        ClrType = c.PropertyInfo.PropertyType.ToString(),
-                        c.Length,
-                        c.DecimalDigits,
-                        c.DataType,
-                        c.IsPrimarykey,
-                        c.IsIdentity,
-                        c.IsNullable,
-                        c.DefaultValue,
-                        Attributes = SugarAttributes(c.PropertyInfo)
-                    }).ToArray()
+                    Columns = columns.Select(Describe).ToArray()
                 });
             }
 
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(new { version, provider = provider.ToString(), underline, mapping });
-            return new Migration(version, "CodeFirst", "", [], Convert.ToHexString(SHA256.HashData(bytes)), models.ToArray());
+            // 创建表的指纹格式保持与旧清单兼容。
+            var bytes = adding
+                ? JsonSerializer.SerializeToUtf8Bytes(new { version, operation = "AddColumns", provider = provider.ToString(), underline, mapping })
+                : JsonSerializer.SerializeToUtf8Bytes(new { version, provider = provider.ToString(), underline, mapping });
+            return new Migration(version, adding ? "AddColumns" : "CodeFirst", "", [],
+                Convert.ToHexString(SHA256.HashData(bytes)), models.ToArray());
         }
         catch (Exception ex) when (ex is not InputError)
         {
             throw new InputError($"版本 {version} 加载实体失败，请检查 DLL、目标框架、依赖和 SqlSugar 映射。");
+        }
+    }
+
+    private static object Describe(EntityColumnInfo c) => new
+    {
+        c.DbColumnName,
+        ClrType = c.PropertyInfo.PropertyType.ToString(),
+        c.Length,
+        c.DecimalDigits,
+        c.DataType,
+        c.IsPrimarykey,
+        c.IsIdentity,
+        c.IsNullable,
+        c.DefaultValue,
+        Attributes = SugarAttributes(c.PropertyInfo)
+    };
+
+    private static EntityColumnInfo[] NewColumns(long version, EntityModel previous, EntityModel model)
+    {
+        var columns = model.Columns.ToDictionary(c => c.DbColumnName, StringComparer.Ordinal);
+        if (previous.Table != model.Table || !SugarAttributes(previous.Type).SequenceEqual(SugarAttributes(model.Type)))
+        {
+            throw new InputError($"版本 {version} 不允许更改表名、表属性或索引定义。");
+        }
+
+        foreach (var old in previous.Columns)
+        {
+            if (!columns.Remove(old.DbColumnName, out var current) ||
+                JsonSerializer.Serialize(Describe(old)) != JsonSerializer.Serialize(Describe(current)))
+            {
+                throw new InputError($"版本 {version} 的 AddColumns 不允许删除、重命名或更改已声明列。");
+            }
+        }
+
+        if (columns.Count == 0)
+        {
+            throw new InputError($"版本 {version} 没有新增列。");
+        }
+
+        foreach (var column in columns.Values)
+        {
+            ModelSql.AdditionType(model.Provider, column, version);
+        }
+
+        return columns.Values.ToArray();
+    }
+
+    public Migration Seed(long version, SeedDefinition seed)
+    {
+        if (_assembly is null)
+        {
+            throw new InputError($"版本 {version} 的 Seed 需要此前的 CodeFirst 实体版本。");
+        }
+
+        try
+        {
+            var plan = SeedPlan.Load(version, _assembly, _tables.Values, seed);
+            var model = plan.Model;
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                version,
+                operation = "Seed",
+                provider = provider.ToString(),
+                underline,
+                seed.Source,
+                seed.Mode,
+                seed.UpdateColumns,
+                entity = model.Type.FullName,
+                table = model.Table,
+                columns = model.Columns.Select(Describe),
+                plan.Rows
+            });
+            return new Migration(version, "Seed", "", [], Convert.ToHexString(SHA256.HashData(bytes)), [model])
+            {
+                Seed = plan
+            };
+        }
+        catch (Exception ex) when (ex is not InputError)
+        {
+            throw new InputError($"版本 {version} 的 Seed 无法读取，请检查种子类型、Rows 和映射。");
         }
     }
 

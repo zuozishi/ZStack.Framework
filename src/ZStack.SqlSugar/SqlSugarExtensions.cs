@@ -46,9 +46,9 @@ public static class SqlSugarExtensions
             new DataSource(sp.GetRequiredService<DatabaseCatalog>().Get((string)key!),
                 sp.GetService<ILoggerFactory>()));
         services.TryAddScoped<ISqlSugarClient>(sp =>
-            sp.GetRequiredKeyedService<DataSource>(DbConnectionOptions.Main).CreateClient());
+            sp.GetRequiredKeyedService<DataSource>(DbConnectionOptions.Main).CreateClient(sp));
         services.AddKeyedScoped<NamedClient>(KeyedService.AnyKey, (sp, key) =>
-            new NamedClient(sp.GetRequiredKeyedService<DataSource>(key).CreateClient()));
+            new NamedClient(sp.GetRequiredKeyedService<DataSource>(key).CreateClient(sp)));
         services.TryAddScoped<ISqlSugarService>(sp => new SqlSugarService(
             sp.GetRequiredService<DatabaseCatalog>(),
             id => id == DbConnectionOptions.Main

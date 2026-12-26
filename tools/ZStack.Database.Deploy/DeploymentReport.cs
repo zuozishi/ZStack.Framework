@@ -1,7 +1,7 @@
 namespace ZStack.Database.Deploy;
 
 internal sealed record Step(long Version, string Script, string[] Shards, string Checksum,
-    string State, string? AppliedUtc, long? ChangedRows, string[] Tables);
+    string State, string? AppliedUtc, long? ChangedRows, string[] Tables, string[] AddedColumns, string? SeedMode);
 
 internal sealed record DeploymentReport(string Command, string Source, bool Created, bool RequiresCreation,
     long PreviousVersion, long CurrentVersion, long TargetVersion, IReadOnlyList<Step> Steps, string Provider, string PlanMode, string TransactionMode)
@@ -32,7 +32,13 @@ internal sealed record DeploymentReport(string Command, string Source, bool Crea
             var detail = step.Shards.Length > 0 ? $"  分表 {string.Join(", ", step.Shards)}" : "";
             if (step.Tables.Length > 0)
             {
-                detail += $"  新建表 {string.Join(", ", step.Tables)}";
+                var action = step.Script switch
+                {
+                    "AddColumns" => $"新增列 {string.Join(", ", step.AddedColumns)}",
+                    "Seed" => $"种子 {step.SeedMode} {string.Join(", ", step.Tables)}",
+                    _ => $"新建表 {string.Join(", ", step.Tables)}"
+                };
+                detail += $"  {action}";
             }
             if (step.ChangedRows is not null)
             {

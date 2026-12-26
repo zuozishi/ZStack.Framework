@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/ZStack.Ids/ZStack.Ids.csproj" />
+    <Project Path="src/ZStack.Ids.Redis/ZStack.Ids.Redis.csproj" />
     <Project Path="src/ZStack.SqlSugar/ZStack.SqlSugar.csproj" />
     <Project Path="src/ZStack.AspNetCore/ZStack.AspNetCore.csproj" />
     <Project Path="src/ZStack.Configuration/ZStack.Configuration.csproj" />
@@ -8,6 +10,8 @@
     <Project Path="tools/ZStack.Database.Deploy/ZStack.Database.Deploy.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ZStack.Ids.Tests/ZStack.Ids.Tests.csproj" />
+    <Project Path="tests/ZStack.SqlSugar.IntegrationTests/ZStack.SqlSugar.IntegrationTests.csproj" />
     <Project Path="tests/ZStack.Database.Deploy.Tests/ZStack.Database.Deploy.Tests.csproj" />
     <Project Path="tests/ZStack.SqlSugar.Tests/ZStack.SqlSugar.Tests.csproj" />
     <Project Path="tests/ZStack.AspNetCore.Tests/ZStack.AspNetCore.Tests.csproj" />
@@ -32,6 +36,7 @@
     <File Path="Directory.Packages.props" />
     <File Path="eng/verify.ps1" />
     <File Path="eng/verify-server.ps1" />
+    <File Path="eng/verify-runtime.ps1" />
     <File Path="eng/PackageReferences.targets" />
     <File Path="README.md" />
   </Folder>

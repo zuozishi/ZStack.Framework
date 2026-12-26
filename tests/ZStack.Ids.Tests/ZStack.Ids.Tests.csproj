@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/ZStack.Ids/ZStack.Ids.csproj" />
+    <ProjectReference Include="../../src/ZStack.Ids.Redis/ZStack.Ids.Redis.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+</Project>

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Microsoft.Extensions.Options;
 using SqlSugar;
 
@@ -24,5 +25,9 @@ internal sealed class SourceSettings(DbConnectionConfig connection, DbConnection
     public bool AutoClose { get; } = connection.IsAutoCloseConnection;
     public bool Underline { get; } = connection.DbSettings.EnableUnderLine;
     public int Timeout { get; } = options.CommandTimeOut;
+    public bool AutoFillId { get; } = connection.AopSettings.EnableIdAutoFill;
+    public FrozenSet<string> Created { get; } = connection.AopSettings.CreateTimeFields.ToFrozenSet(StringComparer.Ordinal);
+    public FrozenSet<string> Updated { get; } = connection.AopSettings.UpdateTimeFields.ToFrozenSet(StringComparer.Ordinal);
+    public long? SlowThresholdMs { get; } = connection.AopSettings.EnableSlowSqlLog ? connection.AopSettings.SlowSqlTime : null;
     public Action<SqlSugarClient>? Configure { get; } = options.ConfigureClient;
 }

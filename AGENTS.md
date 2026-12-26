@@ -6,8 +6,9 @@
 
 - `src/ZStack.Configuration` 提供目录默认值，独立于 Web 宿主。
 - `src/ZStack.AspNetCore` 提供可选的 Problem Details 处理，应用自行组织路由和授权。
-- `src/ZStack.SqlSugar` 提供按作用域隔离的数据访问。示例和测试显式引用 SQLite 驱动，运行时不执行结构或种子变更。
-- `tools/ZStack.Database.Deploy` 打包为独立的 `zstack-db` 工具。`status` 和 `plan` 仅读取目标库，`apply` 显式迁移一个数据源。SQLite 试跑内存副本，服务端仅列出待执行版本。CodeFirst 仅创建新表，使用可信 DLL 和清单显式列出的类型。已有表变更走新 SQL 版本。验证部署变更使用临时数据库，已执行的脚本保持原样并通过新增版本升级。
+- `src/ZStack.SqlSugar` 提供按作用域隔离的数据访问。示例和测试显式引用 SQLite 驱动，运行时不执行结构或种子变更。实体赋值和慢 SQL 按数据源启用。
+- `src/ZStack.Ids` 提供独立雪花发号，`src/ZStack.Ids.Redis` 提供可选的 WorkerId 租约。SqlSugar 只通过宿主提供的委托获取长整型主键。
+- `tools/ZStack.Database.Deploy` 打包为独立的 `zstack-db` 工具。`status` 和 `plan` 仅读取目标库，`apply` 显式迁移一个数据源。SQLite 试跑内存副本，服务端仅列出待执行版本。CodeFirst 使用可信 DLL 和显式类型创建新表，`AddColumns` 仅为已登记表追加普通可空列，`Seed` 支持按主键插入和指定列更新。其他结构变更走新 SQL 版本。验证部署变更使用临时数据库，已执行的脚本保持原样并通过新增版本升级。
 - `samples` 展示各个包的独立用法。`tests` 使用 xUnit v3，Web 测试仅监听本机动态端口。
 - `templates` 提供 `zstack-console` 和 `zstack-webapi`。模板打包项目引用 `Template.props`，由它向打包副本写入版本。Console 的入口和配置取自 `samples/Console`。
 - `tests/ZStack.TemplateTests` 使用隔离的 CLI 目录和包缓存。通过 `eng/verify.ps1` 运行时直接安装本次构建的包，单独执行 `dotnet test` 时会在临时目录重新打包。
@@ -15,7 +16,7 @@
 
 ## 开发和验证
 
-在根目录运行 `dotnet build ZStack.Framework.slnx -c Release` 和 `dotnet test ZStack.Framework.slnx -c Release --no-build`。完整检查使用 `pwsh -NoProfile -File ./eng/verify.ps1`。本地包在 `artifacts/packages`，验证不需要对外发布。
+在根目录运行 `dotnet build ZStack.Framework.slnx -c Release` 和 `dotnet test ZStack.Framework.slnx -c Release --no-build`。完整检查使用 `pwsh -NoProfile -File ./eng/verify.ps1`。本地包在 `artifacts/packages`，验证不需要对外发布。使用 `eng/verify-runtime.ps1 -WithDeployment` 联调时，每个目标必须提供独立的主库和租户测试库。Redis 用例仅允许专用回环实例。参见 [实库验证](README.md#实库验证)。
 
 两个目标为 `net10.0` 和 `net11.0`。依赖版本在 `Directory.Packages.props` 维护。公开扩展位于所属包命名空间。新增行为应包含对应测试，并保持每个宿主和作用域独立。
 

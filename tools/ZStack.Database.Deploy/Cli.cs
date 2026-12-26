@@ -78,7 +78,7 @@ internal static class Cli
     private const string Usage = """
         zstack-db status|plan|apply --config FILE [--manifest FILE] [--source ID] [--to VERSION]
                                     [--assembly FILE] [--connection-env NAME] [--timeout SECONDS]
-                            [--create] [--allow-non-transactional] [--json]
+                                    [--create] [--allow-non-transactional] [--json]
 
         status   核对迁移历史，列出已执行和待执行的版本。
         plan     SQLite 在内存副本试跑。服务端数据库只读核对历史，列出待执行项。
@@ -87,7 +87,7 @@ internal static class Cli
         --config     含 DbConnection 的 JSON 文件。
         --manifest   含 DatabaseDeployment 的 JSON 文件，默认与 --config 相同。
         --source     区分大小写的 ConfigId，默认为 Main。
-        --assembly   加载由你信任的实体 DLL。CodeFirst 仅创建尚不存在的表。
+        --assembly   加载可信实体 DLL。CodeFirst 建新表，AddColumns 加可空列，Seed 按主键播种。
         --connection-env  从指定环境变量读取所选数据源的完整连接串。
         --allow-non-transactional  MySQL、Oracle 部署须确认 DDL 可能已提交。
         --to         运行至指定版本，默认最新版本。禁止降级。

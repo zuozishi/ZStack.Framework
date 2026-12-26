@@ -18,9 +18,11 @@
           "required": ["Version"],
           "oneOf": [
             { "required": ["Script"] },
-            { "required": ["CodeFirst"] }
+            { "required": ["CodeFirst"] },
+            { "required": ["AddColumns"] },
+            { "required": ["Seed"] }
           ],
-          "if": { "required": ["CodeFirst"] },
+          "if": { "not": { "required": ["Script"] } },
           "then": { "properties": { "Shards": { "maxItems": 0 } } },
           "properties": {
             "Version": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
@@ -30,6 +32,35 @@
               "minItems": 1,
               "uniqueItems": true,
               "items": { "type": "string", "pattern": "^\\S+$" }
+            },
+            "AddColumns": {
+              "type": "array",
+              "description": "追加版本化的实体，仅在此前 CodeFirst 声明的同名表上新增普通可空列。",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^\\S+$" }
+            },
+            "Seed": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["Source"],
+              "properties": {
+                "Source": {
+                  "type": "string",
+                  "pattern": "^\\S+$",
+                  "description": "由 --assembly 指定的程序集中公开声明静态 IReadOnlyList<T> Rows 属性的种子类全名。"
+                },
+                "Mode": { "type": "string", "enum": ["InsertOnly", "Upsert"], "default": "InsertOnly" },
+                "UpdateColumns": {
+                  "type": "array",
+                  "description": "Upsert 只会更新列表中的非主键数据库列。",
+                  "uniqueItems": true,
+                  "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$" }
+                }
+              },
+              "if": { "required": ["Mode"], "properties": { "Mode": { "const": "Upsert" } } },
+              "then": { "required": ["UpdateColumns"], "properties": { "UpdateColumns": { "minItems": 1 } } },
+              "else": { "properties": { "UpdateColumns": { "maxItems": 0 } } }
             },
             "Script": {
               "type": "string",

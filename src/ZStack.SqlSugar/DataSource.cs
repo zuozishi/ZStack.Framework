@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SqlSugar;
 
@@ -11,7 +12,7 @@ internal sealed class DataSource(SourceSettings settings, ILoggerFactory? logger
     private readonly MemoryCache _data = new(new MemoryCacheOptions());
     private readonly ILogger? _logger = loggerFactory?.CreateLogger("ZStack.SqlSugar.Command");
 
-    public SqlSugarClient CreateClient()
+    public SqlSugarClient CreateClient(IServiceProvider scope)
     {
         var external = new ConfigureExternalServices
         {
@@ -20,6 +21,18 @@ internal sealed class DataSource(SourceSettings settings, ILoggerFactory? logger
         if (settings.Underline)
         {
             EntityMapping.UseUnderLine(external);
+        }
+
+        if (settings.Created.Count != 0)
+        {
+            // 阻止脱离跟踪的对象把默认值写回创建时间列，保留应用选择的下划线映射。
+            external.EntityService += (property, column) =>
+            {
+                if (!column.IsPrimarykey && !column.IsIgnore && settings.Created.Contains(property.Name))
+                {
+                    column.IsOnlyIgnoreUpdate = true;
+                }
+            };
         }
 
         var client = new SqlSugarClient(new ConnectionConfig
@@ -35,7 +48,9 @@ internal sealed class DataSource(SourceSettings settings, ILoggerFactory? logger
         {
             client.Ado.CommandTimeOut = settings.Timeout;
             external.DataInfoCacheService = new SqlSugarCache(_data, client.Ado);
-            new CommandDiagnostics(settings.Id, _logger).Attach(client);
+            var clock = scope.GetService<TimeProvider>() ?? TimeProvider.System;
+            new CommandDiagnostics(settings.Id, _logger, clock, settings.SlowThresholdMs).Attach(client);
+            EntityWrites.Attach(client, settings, scope, clock);
             settings.Configure?.Invoke(client);
             return client;
         }

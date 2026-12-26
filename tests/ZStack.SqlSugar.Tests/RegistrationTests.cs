@@ -87,6 +87,11 @@ public sealed class RegistrationTests : IDisposable
     [InlineData("ConnectionConfigs:0:ConnectionString", "  ")]
     [InlineData("ConnectionConfigs:0:ConnectionString", "synthetic-private-value")]
     [InlineData("ConnectionConfigs:0:ConnectionString", "Data Source=synthetic-private-value;Mode=ReadWriteCreate")]
+    [InlineData("ConnectionConfigs:0:AopSettings:SlowSqlTime", "0")]
+    [InlineData("ConnectionConfigs:0:AopSettings:SlowSqlTime", "-1")]
+    [InlineData("ConnectionConfigs:0:AopSettings:CreateTimeFields:0", " CreatedAt")]
+    [InlineData("ConnectionConfigs:0:AopSettings:UpdateTimeFields:0", "Updated At")]
+    [InlineData("ConnectionConfigs:0:AopSettings:EnableSqlLog", "true")]
     [InlineData("ConnectionConfigs:0:SeedSettings:EnableInitSeed", "true")]
     [InlineData("ConnectionConfigs:0:DbSettings:EnableInitDb", "true")]
     [InlineData("ConnectionConfigs:0:TableSettings:EnableInitTable", "true")]
@@ -98,6 +103,21 @@ public sealed class RegistrationTests : IDisposable
         var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(Token));
         Assert.Contains("DbConnection", error.Message);
         Assert.DoesNotContain("synthetic-private-value", error.ToString());
+        Assert.False(File.Exists(_db.FileName("Main")));
+    }
+
+    [Theory]
+    [InlineData("CreateTimeFields", 1)]
+    [InlineData("UpdateTimeFields", 0)]
+    public async Task DuplicateOrConflictingAuditFieldNamesFailBeforeConnecting(string list, int index)
+    {
+        var builder = _db.CreateBuilder("Main");
+        const string path = "DbConnection:ConnectionConfigs:0:AopSettings";
+        builder.Configuration[$"{path}:CreateTimeFields:0"] = "CreatedAt";
+        builder.Configuration[$"{path}:{list}:{index}"] = "CreatedAt";
+        using var host = builder.Build();
+        var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(Token));
+        Assert.Contains("AopSettings", error.Message);
         Assert.False(File.Exists(_db.FileName("Main")));
     }
 

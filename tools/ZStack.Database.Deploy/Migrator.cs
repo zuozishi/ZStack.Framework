@@ -110,7 +110,11 @@ internal static class Migrator
             }
 
             steps.Add(new Step(migration.Version, migration.Script, migration.Shards, migration.Checksum,
-                state, appliedUtc, changed, migration.Models.Select(m => m.Table).ToArray()));
+                state, appliedUtc, changed, migration.Models.Select(m => m.Table).ToArray(),
+                migration.Script == "AddColumns"
+                    ? migration.Models.SelectMany(m => m.Added.Select(c => $"{m.Table}.{c.DbColumnName}")).ToArray()
+                    : [],
+                migration.Seed is null ? null : migration.Seed.Updates.Length == 0 ? "InsertOnly" : "Upsert"));
         }
 
         token.ThrowIfCancellationRequested();

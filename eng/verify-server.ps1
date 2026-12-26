@@ -42,6 +42,12 @@ try {
     $manifest = Get-Content -Raw "$sample/codefirst.json" | ConvertFrom-Json
     $manifest.DbConnection.ConnectionConfigs[0].DbType = $Provider
     $manifest.DbConnection.ConnectionConfigs[0].ConnectionString = ''
+    # 保留已发布的前三个版本，追加独立的五步增量示例。
+    $increment = Get-Content -Raw "$sample/incremental.json" | ConvertFrom-Json
+    foreach ($entry in $increment.DatabaseDeployment.Main) {
+        $entry.Version += 3
+        $manifest.DatabaseDeployment.Main += $entry
+    }
     $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $config
     $plan = Invoke-DeploymentCheck 0 plan
     if ($plan.currentVersion -ne 0 -or $plan.planMode -ne 'metadata' -or $plan.steps[0].state -ne 'listed') {
@@ -49,7 +55,7 @@ try {
     }
 
     # 注入主键冲突。支持事务式 DDL 的库整批回滚，非原子库必须保留未完成记录。
-    $manifest.DatabaseDeployment.Main += [pscustomobject]@{ Version = 4; Script = 'conflict.sql' }
+    $manifest.DatabaseDeployment.Main += [pscustomobject]@{ Version = 9; Script = 'conflict.sql' }
     Copy-Item -LiteralPath "$sample/categories/002_seed.sql" -Destination "$folder/conflict.sql"
     $failure = Join-Path $folder 'failure.json'
     $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $failure
@@ -58,11 +64,13 @@ try {
         if ((Invoke-DeploymentCheck 0 status).currentVersion -ne 0) { throw '失败后迁移记录未回滚。' }
     }
 
-    $first = Invoke-DeploymentCheck 0 apply --to 1
+    $first = Invoke-DeploymentCheck 0 apply --to 5
     $upgrade = Invoke-DeploymentCheck 0 apply
     $again = Invoke-DeploymentCheck 0 apply
-    if ($first.currentVersion -ne 1 -or $upgrade.previousVersion -ne 1 -or $upgrade.currentVersion -ne 3 -or
-        $upgrade.steps[1].changedRows -ne 1 -or ($again.steps.state -join ',') -ne 'applied,applied,applied') {
+    if ($first.currentVersion -ne 5 -or $upgrade.previousVersion -ne 5 -or $upgrade.currentVersion -ne 8 -or
+        $first.steps[1].changedRows -ne 1 -or $first.steps[4].changedRows -ne 1 -or
+        $upgrade.steps[5].addedColumns[0] -ne 'products.note' -or $upgrade.steps[6].changedRows -ne 2 -or
+        $upgrade.steps[7].changedRows -ne 0 -or @($again.steps | Where-Object state -ne 'applied').Count -ne 0) {
         throw '实体建表、种子更新、升级或幂等检查失败。'
     }
 

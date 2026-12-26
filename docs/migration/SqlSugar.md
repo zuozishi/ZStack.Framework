@@ -14,7 +14,7 @@ pwsh -NoProfile -File ./eng/verify.ps1
 
 ## 1. 更换引用与注册入口
 
-应用引用 `ZStack.SqlSugar` 和目标数据库的驱动。运行库使用 `SqlSugarCoreNoDrive`，SQLite 示例另行引用 `Microsoft.Data.Sqlite`。当前版本的 `SystemCommon` 会间接带入 SQL Server 客户端依赖。未对 SQL Server、MySQL、PostgreSQL 或其他外部服务执行联调。
+应用引用 `ZStack.SqlSugar` 和目标数据库的驱动。运行库使用 `SqlSugarCoreNoDrive`，SQLite 示例另行引用 `Microsoft.Data.Sqlite`。当前版本的 `SystemCommon` 会间接带入 SQL Server 客户端依赖。[运行时联调项目](../../tests/ZStack.SqlSugar.IntegrationTests) 使用 `Microsoft.Data.Sqlite`、`Microsoft.Data.SqlClient`、`MySqlConnector`、`Npgsql` 和 `Oracle.ManagedDataAccess.Core`。具体版本与 Oracle 的 Pkcs 依赖见 [集中版本清单](../../Directory.Packages.props)。应用只需安装所选驱动。
 
 ```csharp
 using Microsoft.Extensions.Configuration;
@@ -61,11 +61,47 @@ builder.Services.AddZStackSqlSugar(builder.Configuration.GetRequiredSection("DbC
 | 系统表和租户表先取主库再切库 | 仓储优先使用 `[SysTable]`，其次为 `[Tenant("Sales")]`，其他实体使用主库。客户端直接查询不会自动换库 |
 | `DbSettings.EnableUnderLine` | 保留该开关。核对带 `SugarTable`、`SugarColumn` 的表和列，尤其是缩写、显式名称和忽略字段 |
 | `DbSettings.EnableInitDb`、`TableSettings`、`SeedSettings` | 从运行时配置移除。建库、建表、分表、增量更新和种子均需单独部署 |
-| `AopSettings`、`SnowId`、`IdGenerator` | 本包不分配 WorkerId 或启用自动发号。显式确认主键来源和创建、更新时间规则。旧日志开关需改为宿主日志配置 |
+| `AopSettings` | 每个数据源单独配置主键、创建时间、更新时间和慢 SQL，默认关闭。自定义审计在调用方的作用域中注册 |
+| `SnowId`、`IdGenerator` | 旧选项不会自动导入。按历史布局和写入方选择应用自有发号器、固定 WorkerId 或 Redis 租约 |
 | `OnSqlSugarClientConfigure` 与自定义初始化器 | 用 `services.Configure<DbConnectionOptions>` 设置 `ConfigureClient`，只做客户端设置。每个作用域可能再次执行 |
 | `SqlSugarPagedList<T>.Cast` | 使用 `ToPagedListAsync(1, 20, row => new { row.Id }, ct)` 在数据库投影，或在应用层映射 |
 
 [配置 Schema](../../schemas/sqlsugar.schema.json) 列出支持的字段。`DbConnection` 下的未知字段会阻止启动。命令超时以秒计，默认 30，必须大于零。配置启动后保持不变，更换连接串需重启宿主。配置校验不会尝试连接数据库，连通性应由应用的就绪检查单独验证。
+
+### 对象写入与发号
+
+在需要的 `ConnectionConfigs` 元素中加入以下设置。时间字段使用区分大小写的 CLR 属性名。慢命令阈值以毫秒计，达到阈值时记录警告事件 `1001`，默认日志不含 SQL 和参数。
+
+```json
+{
+  "AopSettings": {
+    "EnableIdAutoFill": true,
+    "CreateTimeFields": ["CreatedUtc"],
+    "UpdateTimeFields": ["UpdatedUtc"],
+    "EnableSlowSqlLog": true,
+    "SlowSqlTime": 5000
+  }
+}
+```
+
+非自增的空 `Guid` 和字符串主键可直接补值。需要生成 `long` 主键时，在构建宿主前注册 `SqlSugarLongIdGenerator`。以下示例引用 [ZStack.Ids](../../src/ZStack.Ids/README.md)，编号 17 必须由部署方保证独占。
+
+```csharp
+using ZStack.Ids;
+using ZStack.SqlSugar;
+using Microsoft.Extensions.DependencyInjection;
+
+builder.Services.AddZStackIds(workerId: 17);
+builder.Services.AddScoped<SqlSugarLongIdGenerator>(sp =>
+{
+    var generator = sp.GetRequiredService<IIdGenerator>();
+    return _ => generator.NextId();
+});
+```
+
+- 先核对历史时间基准、位宽与 ID 范围。新布局默认从 2024-01-01 UTC 起算，时间、节点、序列分别为 41、10、12 位。固定节点重启前，时钟必须越过该节点上一次使用的毫秒。
+- 需动态分配节点时，将 `AddZStackIds` 换成 [Redis 租约注册](../../src/ZStack.Ids.Redis/README.md)，由宿主提供连接及同一 ID 空间共用的键前缀。启动成功后才能发号。续租失败或本地期限到达时停止发号。保留 Redis 租约状态和数据库唯一约束，禁止切回共用固定编号。
+- 自动主键和时间适用于对象写入。插入保留已有值，更新保留创建时间并刷新更新时间。自定义操作人字段使用 [SqlSugarEntityAudit](../../src/ZStack.SqlSugar/README.md#对象写入与慢命令)。原始 SQL、表达式更新和批量导入需单独处理。
 
 ## 3. 在单个作用域执行事务
 
@@ -98,9 +134,9 @@ dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config sa
 
 确认目标及备份后，使用 `apply` 部署单个库。首次创建文件另加 `--create`。使用 `status` 核对版本，按需重启应用或清除已变更数据的查询缓存。已提交脚本保持不变，新增分表、结构和种子修订都应追加新版本。工具对已提交变更不提供自动降级。
 
-也可以使用 [CodeFirst 清单](../../samples/DatabaseDeployment/codefirst.json)，通过 `--assembly` 指定可信的实体 DLL。按完整类型名列出带 `SugarTable` 的实体。版本 1 创建新表，版本 2 播种，版本 3 添加索引。已有表的变更继续追加 SQL，避免由可变实体推断删除或重命名操作。
+也可以使用 [CodeFirst 清单](../../samples/DatabaseDeployment/codefirst.json)，通过 `--assembly` 指定可信的实体 DLL。按完整类型名列出带 `SugarTable` 的实体。版本 1 创建新表，版本 2 播种，版本 3 添加索引。[增量清单](../../samples/DatabaseDeployment/incremental.json) 演示如何保留旧实体，用 `AddColumns` 向本清单已建表追加普通可空列，再通过 `Seed` 读取最新实体的静态 `IReadOnlyList<T> Rows`。默认只补缺失行，`Upsert` 仅修改 `UpdateColumns` 显式指定的非主键列。计划与历史校验也会执行属性取值，种子来源必须可信、确定且无副作用。重命名、删列、类型更改和约束变更继续追加 SQL。
 
-PostgreSQL、SQL Server、MySQL 和 Oracle 使用已有数据库。用 `--connection-env` 传入保存完整连接串的环境变量名称。服务端 `plan` 仅列出版本，不试跑 SQL。MySQL 和 Oracle 需显式指定 `--allow-non-transactional` 并准备部分提交的恢复方案。[各库差异](../../tools/ZStack.Database.Deploy/README.md)列出会话锁、版本记录和联调限制。
+PostgreSQL、SQL Server、MySQL 和 Oracle 使用已有数据库。用 `--connection-env` 传入保存完整连接串的环境变量名称。服务端 `plan` 仅列出版本，不试跑 SQL。MySQL 和 Oracle 需显式指定 `--allow-non-transactional` 并准备部分提交的恢复方案。[各库差异](../../tools/ZStack.Database.Deploy/README.md)列出会话锁、版本记录和联调限制。切换前在独立空库运行[部署与运行时联调](../../README.md#实库验证)，按实际驱动核对回滚、租户路由、时间精度和种子内容。
 
 ## 5. 切换与回退
 

@@ -158,7 +158,81 @@ public sealed class CacheAndDiagnosticsTests : IDisposable
         Assert.DoesNotContain("SELECT ", captured, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData(false, 30, false)]
+    [InlineData(true, 24, false)]
+    [InlineData(true, 25, true)]
+    [InlineData(true, 26, true)]
+    public async Task SlowCommandThresholdControlsOneSafeWarningAndTrace(bool enabled, int elapsed, bool expected)
+    {
+        const string id = "slow-probe";
+        const string secret = "sensitive-sample";
+        _db.Seed(id);
+        var builder = _db.CreateBuilder(id);
+        var logs = new LogCollector();
+        builder.Logging.SetMinimumLevel(LogLevel.Debug).AddProvider(logs);
+        builder.Services.AddSingleton<TimeProvider>(new ElapsedClock(elapsed));
+        const string options = "DbConnection:ConnectionConfigs:0:AopSettings";
+        builder.Configuration[$"{options}:EnableSlowSqlLog"] = enabled.ToString();
+        builder.Configuration[$"{options}:SlowSqlTime"] = "25";
+        using var host = builder.Build();
+        await using var scope = host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ISqlSugarService>().Get(id);
+        var finished = new ConcurrentQueue<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "SqlSugar",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity =>
+            {
+                if (activity.GetTagItem("db.namespace") as string == id)
+                {
+                    finished.Enqueue(activity);
+                }
+            }
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        Assert.Equal(0, await db.Queryable<OrderRow>().Where(o => o.Label == secret).CountAsync(Token));
+        var activity = Assert.Single(finished);
+        var log = Assert.Single(logs.Entries, line => line.Contains("ZStack.SqlSugar.Command"));
+        Assert.Equal(ActivityStatusCode.Ok, activity.Status);
+        if (expected)
+        {
+            Assert.Contains("Warning 1001", log);
+            Assert.Contains("慢命令", log);
+            Assert.Equal(true, activity.GetTagItem("zstack.sql.slow"));
+            Assert.Equal(25L, activity.GetTagItem("zstack.sql.threshold_ms"));
+        }
+        else
+        {
+            Assert.Contains("Debug", log);
+            Assert.DoesNotContain("慢命令", log);
+            Assert.Null(activity.GetTagItem("zstack.sql.slow"));
+        }
+
+        await Assert.ThrowsAsync<SqliteException>(() =>
+            db.Ado.GetIntAsync($"SELECT '{secret}' FROM missing_slow_table"));
+        var error = Assert.Single(finished, span => span.Status == ActivityStatusCode.Error);
+        Assert.Equal(expected, error.GetTagItem("zstack.sql.slow") is true);
+        Assert.Equal(2, logs.Entries.Count(line => line.Contains("ZStack.SqlSugar.Command")));
+        var captured = string.Join("\n", logs.Entries.Concat(finished.Select(span => string.Join(",", span.TagObjects))));
+        Assert.DoesNotContain("missing_slow_table", captured);
+        Assert.DoesNotContain(secret, captured);
+        Assert.DoesNotContain(_db.FileName(id), captured);
+        Assert.DoesNotContain("SELECT ", captured, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("orders", captured);
+    }
+
     public void Dispose() => _db.Dispose();
+
+    private sealed class ElapsedClock(int elapsed) : TimeProvider
+    {
+        private long _tick;
+
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => Interlocked.Add(ref _tick, elapsed);
+    }
 
     private sealed class LogCollector : ILoggerProvider
     {
@@ -172,7 +246,7 @@ public sealed class CacheAndDiagnosticsTests : IDisposable
             public bool IsEnabled(LogLevel logLevel) => true;
             public void Log<TState>(LogLevel level, EventId id, TState state, Exception? error,
                 Func<TState, Exception?, string> formatter) =>
-                entries.Enqueue($"{category} {formatter(state, error)} {error}");
+                entries.Enqueue($"{category} {level} {id.Id} {formatter(state, error)} {error}");
         }
     }
 }

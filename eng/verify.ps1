@@ -39,12 +39,14 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
             }
         }
         $tool = $name -eq 'ZStack.Database.Deploy'
-        $deploy = $tool -or $name -eq 'ZStack.Database.Deploy.Tests'
+        $deploy = $tool -or $name -in 'ZStack.Database.Deploy.Tests', 'ZStack.SqlSugar.IntegrationTests'
+        $redis = $name -eq 'ZStack.Ids.Redis' -or 'ZStack.Ids.Redis' -in $expected
         $sql = $tool -or 'ZStack.SqlSugar' -in $expected -or $name -in 'ZStack.SqlSugar', 'DeploymentModels'
         $sqlPackages = '^(SqlSugarCoreNoDrive|SystemCommon|Azure\.Core|Azure\.Identity|Newtonsoft\.Json|SQLite|SQLitePCLRaw\.[^/]+)/'
         $extra = $dependencies.Keys | Where-Object {
             $_ -notmatch '^(Microsoft|System|xunit)\.' -and ($_ -split '/')[0] -notin $expected -and
                 !($sql -and $_ -match $sqlPackages) -and
+                !($redis -and $_ -match '^(StackExchange\.Redis|Pipelines\.Sockets\.Unofficial)/') -and
                 !($deploy -and $_ -match '^(Npgsql|MySqlConnector|Oracle\.ManagedDataAccess\.Core)/') -and
                 !($name -eq 'ZStack.Database.Deploy.Tests' -and $_ -like 'ZStack.Database.Deploy/*')
         }
@@ -52,6 +54,8 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         if ($sqlite -ne ($tool -or 'ZStack.SqlSugar' -in $expected)) {
             throw "$name ($target) 的 SQLite 驱动依赖与预期不符。"
         }
+        $hasRedis = @($dependencies.Keys | Where-Object { $_ -like 'StackExchange.Redis/*' }).Count -gt 0
+        if ($hasRedis -ne $redis) { throw "$name ($target) 的 Redis 依赖与预期不符。" }
         if ($extra) { throw "$name ($target) 引入了额外依赖 $extra" }
         $frameworks = $assets.project.frameworks[$target].frameworkReferences.Keys
         if ('ZStack.AspNetCore' -notin $expected -and 'Microsoft.AspNetCore.App' -in $frameworks) {
@@ -142,7 +146,29 @@ function Test-ZStackDeployment($packages, $build, $version, $targets) {
         ($again.steps.state -join ',') -ne 'applied,applied,applied') {
         throw 'CodeFirst 建表、种子数据或重复部署验证失败。'
     }
-    Write-Host '已验证 zstack-db 本地安装、预览、主库升级、重复执行、租户分表、CodeFirst 和 SQL 混合部署。'
+
+    Copy-Item -LiteralPath "$sample/incremental.json" -Destination $demo
+    $increment = Join-Path $demo 'incremental.json'
+    $source = (Get-Content -LiteralPath $increment -Raw | ConvertFrom-Json).DbConnection.ConnectionConfigs
+    if ($source.Count -ne 1 -or $source[0].ConfigId -ne 'Main' -or $source[0].DbType -ne 'Sqlite' -or
+        $source[0].ConnectionString -cne 'Data Source=incremental.db;Mode=ReadWrite') {
+        throw '增量验证只允许在本次构建目录内使用 incremental.db。'
+    }
+    $preview = Invoke-ZStackDatabase $executable $increment plan --assembly $model
+    if ($preview.steps[2].addedColumns[0] -ne 'products.note' -or (Test-Path -LiteralPath "$demo/incremental.db")) {
+        throw '增量计划或只读预览验证失败。'
+    }
+    $first = Invoke-ZStackDatabase $executable $increment apply --assembly $model --create --to 2
+    $upgrade = Invoke-ZStackDatabase $executable $increment apply --assembly $model
+    $again = Invoke-ZStackDatabase $executable $increment apply --assembly $model
+    if ($first.currentVersion -ne 2 -or $first.steps[1].changedRows -ne 1 -or
+        $upgrade.previousVersion -ne 2 -or $upgrade.currentVersion -ne 5 -or
+        $upgrade.steps[2].addedColumns[0] -ne 'products.note' -or
+        $upgrade.steps[3].changedRows -ne 2 -or $upgrade.steps[4].changedRows -ne 0 -or
+        ($again.steps.state -join ',') -ne 'applied,applied,applied,applied,applied') {
+        throw '增量加列、强类型种子或幂等验证失败。'
+    }
+    Write-Host '已验证 zstack-db 安装、预览、分阶段升级、重复执行、租户分表、CodeFirst、增量加列和种子数据。'
 }
 
 Push-Location (Split-Path -Parent $PSScriptRoot)
@@ -151,7 +177,7 @@ try {
     $projects = ([xml](Get-Content -Raw $solution)).SelectNodes('/Solution/Folder/Project').Path
     $tests = @($projects | Where-Object { $_ -like 'tests/*.csproj' })
     if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
-    $libraries = @('ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar')
+    $libraries = @('ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis')
     $templates = @('ConsoleApp', 'WebApi')
     $props = [xml](Get-Content -Raw 'Directory.Build.props')
     $targets = $props.Project.PropertyGroup.TargetFrameworks.Split(';')
@@ -166,7 +192,7 @@ try {
         throw 'SqlSugar 示例配置与 Schema 不一致。'
     }
 
-    foreach ($configName in 'deploy', 'codefirst') {
+    foreach ($configName in 'deploy', 'codefirst', 'incremental') {
         $deployConfig = Get-Content -Raw "samples/DatabaseDeployment/$configName.json"
         foreach ($schema in 'sqlsugar', 'database-deployment') {
             if (!(Test-Json -Json $deployConfig -SchemaFile "schemas/$schema.schema.json")) {
@@ -213,6 +239,10 @@ try {
     Test-ZStackConsumer $build 'ZStack.SqlSugar' $version $targets @()
     Test-ZStackConsumer $build 'SqlSugarDemo' $version $targets @('ZStack.SqlSugar')
     Test-ZStackConsumer $build 'ZStack.SqlSugar.Tests' $version $targets @('ZStack.SqlSugar')
+    Test-ZStackConsumer $build 'ZStack.Ids' $version $targets @()
+    Test-ZStackConsumer $build 'ZStack.Ids.Redis' $version $targets @('ZStack.Ids')
+    Test-ZStackConsumer $build 'ZStack.Ids.Tests' $version $targets @('ZStack.Ids', 'ZStack.Ids.Redis')
+    Test-ZStackConsumer $build 'ZStack.SqlSugar.IntegrationTests' $version $targets @('ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis')
     Test-ZStackConsumer $build 'DeploymentModels' $version $targets @()
     Test-ZStackConsumer $build 'ZStack.Database.Deploy' $version $targets @()
     Test-ZStackConsumer $build 'ZStack.Database.Deploy.Tests' $version $targets @('ZStack.SqlSugar')
@@ -234,6 +264,13 @@ try {
             $name = [IO.Path]::GetFileNameWithoutExtension($project)
             $file = "$name.$target.trx"
             $environment = @()
+            if ($name -eq 'ZStack.SqlSugar.IntegrationTests') {
+                # 常规验证始终使用私有 SQLite。外部数据库只能通过独立的联调入口显式选择。
+                $environment = @(
+                    '--environment', 'ZSTACK_RUNTIME_PROVIDER=Sqlite',
+                    '--environment', 'ZSTACK_RUNTIME_CHECK_DEPLOYMENT=0'
+                )
+            }
             if ($name -eq 'ZStack.TemplateTests') {
                 $environment = @(
                     '--environment', "ZSTACK_TEMPLATE_FEED=$packages",
@@ -244,8 +281,15 @@ try {
             Invoke-ZStackDotnet test $project @consumer @environment -c Release -f $target --no-build --no-restore `
                 --results-directory $results --logger "trx;LogFileName=$file"
             $report = [xml](Get-Content -LiteralPath (Join-Path $results $file) -Raw)
-            if ([int]$report.TestRun.ResultSummary.Counters.executed -lt 1) {
-                throw "$name ($target) 没有执行任何测试。"
+            $counts = $report.TestRun.ResultSummary.Counters
+            if ([int]$counts.executed -lt 1 -or [int]$counts.passed -ne [int]$counts.total) {
+                throw "$name ($target) 存在未执行或未通过的测试。"
+            }
+            if ($name -eq 'ZStack.Ids.Tests' -and ![string]::IsNullOrWhiteSpace($env:ZSTACK_TEST_REDIS)) {
+                $leaseCases = $report.TestRun.Results.UnitTestResult.testName -match 'RedisIntegrationTests.*redis-'
+                if (@($leaseCases).Count -lt 4) {
+                    throw "$name ($target) 缺少 Redis 实库租约用例。"
+                }
             }
         }
     }

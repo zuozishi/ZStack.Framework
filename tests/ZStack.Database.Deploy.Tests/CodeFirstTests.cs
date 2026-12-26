@@ -48,6 +48,9 @@ public sealed class CodeFirstTests
         Assert.Equal("snapshot", plan.GetProperty("planMode").GetString());
         Assert.Equal("Sqlite", plan.GetProperty("provider").GetString());
         Assert.Equal("catalog", plan.GetProperty("steps")[0].GetProperty("tables")[0].GetString());
+        // 兼容首版 CodeFirst 生成的历史。新增操作不得改变旧表的映射指纹。
+        Assert.Equal("208E419E213229034944A1528257D49CC222E367696E32C1969D60A6E954E288",
+            plan.GetProperty("steps")[0].GetProperty("checksum").GetString());
         Assert.False(File.Exists(db.Database));
 
         db.Run("apply", [.. AssemblyArgs, "--create", "--to", "1"]);
@@ -97,7 +100,7 @@ public sealed class CodeFirstTests
         command.CommandText = "CREATE TABLE InventoryRow(id INTEGER);";
         command.ExecuteNonQuery();
         var marked = false;
-        Assert.Throws<HistoryError>(() => CodeFirstRunner.Create(connection, null, step,
+        Assert.Throws<HistoryError>(() => CodeFirstRunner.Execute(connection, null, step,
             TestContext.Current.CancellationToken, () => marked = true));
         Assert.False(marked);
         Assert.Null(db.Scalar("SELECT name FROM sqlite_schema WHERE name = 'catalog'"));

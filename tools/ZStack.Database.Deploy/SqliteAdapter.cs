@@ -183,7 +183,7 @@ internal sealed class SqliteAdapter(string path) : IDatabaseAdapter
             }
             else
             {
-                CodeFirstRunner.Create(tx.Connection!, tx, step, token);
+                changed = CodeFirstRunner.Execute(tx.Connection!, tx, step, token);
             }
 
             token.ThrowIfCancellationRequested();
