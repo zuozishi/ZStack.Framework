@@ -1,6 +1,9 @@
 <Project>
   <!-- 只有 eng/verify.ps1 的第二次构建使用此文件，不影响日常项目引用。 -->
   <ItemGroup>
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.QingTui'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.QingTui.Redis'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.QingTui.AspNetCore'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Configuration'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.SqlSugar'))" />

@@ -109,7 +109,8 @@ internal sealed class DotnetCli(string root)
         start.Environment.Remove("Orders__DefaultStatus");
         start.Environment.Remove("ConnectionStrings__Jobs");
         foreach (var key in start.Environment.Keys.Where(key =>
-            key.StartsWith("Hangfire__", StringComparison.OrdinalIgnoreCase)).ToArray())
+            key.StartsWith("Hangfire__", StringComparison.OrdinalIgnoreCase) ||
+            key.StartsWith("QingTuiClient__", StringComparison.OrdinalIgnoreCase)).ToArray())
         {
             start.Environment.Remove(key);
         }

@@ -68,7 +68,15 @@ public sealed class TemplatePackages : IAsyncLifetime
         Assert.False(Directory.Exists(output));
         await Dotnet.RunAsync(Workspace, [.. arguments]);
         Assert.True(File.Exists(Path.Combine(output, ".gitignore")));
-        Assert.Equal(switches.Length > 0, File.Exists(Path.Combine(output, "HANGFIRE.md")));
+        var hangfire = switches.Any(option => option.StartsWith("--hangfire", StringComparison.Ordinal));
+        var qingTui = switches.Contains("--qingtui");
+        Assert.Equal(hangfire, File.Exists(Path.Combine(output, "HANGFIRE.md")));
+        Assert.Equal(qingTui, File.Exists(Path.Combine(output, "QINGTUI.md")));
+        var source = template == "zstack-console" ? output : Path.Combine(output, "src");
+        var program = await File.ReadAllTextAsync(Path.Combine(source, "Program.cs"), TestContext.Current.CancellationToken);
+        Assert.Equal(qingTui, program.Contains("AddZStackQingTui", StringComparison.Ordinal));
+        var project = await File.ReadAllTextAsync(Path.Combine(source, name + ".csproj"), TestContext.Current.CancellationToken);
+        Assert.Equal(qingTui, project.Contains($"Include=\"ZStack.QingTui\" Version=\"[{Version}]\"", StringComparison.Ordinal));
         Assert.False(Directory.Exists(Path.Combine(output, ".template.config")));
         await Dotnet.RunAsync(output, "restore", "--source", _feed, "--packages", Cache,
             $"-p:RestoreFallbackFolders={_fallback}");

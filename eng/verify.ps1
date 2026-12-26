@@ -48,7 +48,9 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         $jobRedis = $name -eq 'ZStack.Hangfire.Redis' -or 'ZStack.Hangfire.Redis' -in $expected
         $jobSerilog = $name -eq 'ZStack.Hangfire.Serilog' -or 'ZStack.Hangfire.Serilog' -in $expected
         $memory = $name -in 'HangfireDemo', 'ZStack.Hangfire.Tests', 'ZStack.Hangfire.AspNetCore.Tests', 'ZStack.Hangfire.IntegrationTests'
-        $redis = $jobRedis -or $name -eq 'ZStack.Ids.Redis' -or 'ZStack.Ids.Redis' -in $expected
+        $qtRedis = $name -eq 'ZStack.QingTui.Redis' -or 'ZStack.QingTui.Redis' -in $expected
+        $qtWeb = $name -eq 'ZStack.QingTui.AspNetCore' -or 'ZStack.QingTui.AspNetCore' -in $expected
+        $redis = $jobRedis -or $qtRedis -or $name -eq 'ZStack.Ids.Redis' -or 'ZStack.Ids.Redis' -in $expected
         $messaging = $name -eq 'ZStack.Messaging.EasyNetQ' -or 'ZStack.Messaging.EasyNetQ' -in $expected
         $sql = $tool -or 'ZStack.SqlSugar' -in $expected -or $name -in 'ZStack.SqlSugar', 'DeploymentModels'
         $sqlPackages = '^(SqlSugarCoreNoDrive|SystemCommon|Azure\.Core|Azure\.Identity|Newtonsoft\.Json|SQLite|SQLitePCLRaw\.[^/]+)/'
@@ -98,7 +100,7 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         }
         if ($extra) { throw "$name ($target) 引入了额外依赖 $extra" }
         $frameworks = $assets.project.frameworks[$target].frameworkReferences.Keys
-        if (!$dashboard -and 'ZStack.AspNetCore' -notin $expected -and 'Microsoft.AspNetCore.App' -in $frameworks) {
+        if (!$dashboard -and !$qtWeb -and 'ZStack.AspNetCore' -notin $expected -and 'Microsoft.AspNetCore.App' -in $frameworks) {
             throw "$name ($target) 不应依赖 Web 运行时"
         }
     }
@@ -218,6 +220,7 @@ try {
     $tests = @($projects | Where-Object { $_ -like 'tests/*.csproj' })
     if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
     $libraries = @('ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis',
+        'ZStack.QingTui', 'ZStack.QingTui.AspNetCore', 'ZStack.QingTui.Redis',
         'ZStack.Messaging.EasyNetQ', 'ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console',
         'ZStack.Hangfire.Redis', 'ZStack.Hangfire.PostgreSql', 'ZStack.Hangfire.Serilog', 'ZStack.Hangfire.AspNetCore')
     $templates = @('ConsoleApp', 'WebApi')
@@ -236,6 +239,17 @@ try {
     }
     if (!(Test-Json -Json (Get-Content -Raw 'templates/Hangfire/appsettings.json') -SchemaFile 'schemas/hangfire.schema.json')) {
         throw 'Hangfire 模板配置与 Schema 不一致。'
+    }
+    if (!(Test-Json -Json (Get-Content -Raw 'samples/QingTuiDemo/appsettings.json') -SchemaFile 'schemas/qingtui.schema.json')) {
+        throw '轻推示例配置与 Schema 不一致。'
+    }
+    if ((Get-Command node -CommandType Application -ErrorAction SilentlyContinue) -and
+        [int](& node -p "process.versions.node.split('.')[0]") -ge 22) {
+        & node --test samples/QingTuiWeb/qingtui-web.test.mjs samples/QingTuiAssistant/assistant.test.mjs
+        if ($LASTEXITCODE -ne 0) { throw '轻推网页或智能助理示例测试失败。' }
+    }
+    else {
+        Write-Host '未检测到 Node.js 22 或更新版本，跳过轻推 JavaScript 示例测试。'
     }
     $eventConfig = Get-Content -Raw 'samples/EventBusDemo/appsettings.json'
     if (!(Test-Json -Json $eventConfig -SchemaFile 'schemas/eventbus.schema.json')) {
@@ -312,6 +326,13 @@ try {
     Test-ZStackConsumer $build 'ZStack.Hangfire.AspNetCore.Tests' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.Console', 'ZStack.Hangfire.AspNetCore')
     Test-ZStackConsumer $build 'HangfireDemo' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console')
     Test-ZStackConsumer $build 'ZStack.Messaging.EasyNetQ' $version $targets @()
+    Test-ZStackConsumer $build 'ZStack.QingTui' $version $targets @()
+    Test-ZStackConsumer $build 'ZStack.QingTui.Redis' $version $targets @('ZStack.QingTui')
+    Test-ZStackConsumer $build 'ZStack.QingTui.AspNetCore' $version $targets @('ZStack.QingTui')
+    Test-ZStackConsumer $build 'ZStack.QingTui.Tests' $version $targets @('ZStack.QingTui')
+    Test-ZStackConsumer $build 'ZStack.QingTui.Redis.Tests' $version $targets @('ZStack.QingTui', 'ZStack.QingTui.Redis')
+    Test-ZStackConsumer $build 'ZStack.QingTui.AspNetCore.Tests' $version $targets @('ZStack.QingTui', 'ZStack.QingTui.AspNetCore')
+    Test-ZStackConsumer $build 'QingTuiDemo' $version $targets @('ZStack.QingTui')
     Test-ZStackConsumer $build 'EventBusDemo' $version $targets @('ZStack.Messaging.EasyNetQ')
     Test-ZStackConsumer $build 'ZStack.Messaging.EasyNetQ.Tests' $version $targets @('ZStack.Messaging.EasyNetQ')
     Test-ZStackConsumer $build 'SqlSugarDemo' $version $targets @('ZStack.SqlSugar')
@@ -327,6 +348,13 @@ try {
     Invoke-ZStackDotnet build $solution @consumer -c Release --no-restore
 
     foreach ($target in $targets) {
+        $qtDemo = Join-Path $build "published/QingTuiDemo/$target"
+        Invoke-ZStackDotnet publish 'samples/QingTuiDemo/QingTuiDemo.csproj' @consumer -f $target `
+            -c Release --no-build --no-restore -o $qtDemo
+        $output = Invoke-ZStackDotnet (Join-Path $qtDemo 'QingTuiDemo.dll')
+        if ($output -notcontains 'QingTuiDemo | offline members=1 receipts=1 signed=1') {
+            throw "QingTuiDemo ($target) 离线查询、回执或签名检查失败。"
+        }
         if ($rabbit) {
             $eventDemo = Join-Path $build "published/EventBusDemo/$target"
             Invoke-ZStackDotnet publish 'samples/EventBusDemo/EventBusDemo.csproj' @consumer -f $target `
@@ -390,6 +418,10 @@ try {
                         throw "$name ($target) 缺少 $provider 跨宿主用例。"
                     }
                 }
+            }
+            if ($name -eq 'ZStack.QingTui.Redis.Tests' -and ![string]::IsNullOrWhiteSpace($env:ZSTACK_TEST_QINGTUI_REDIS_PORT)) {
+                $cases = $report.TestRun.Results.UnitTestResult.testName -match 'CredentialStoreTests.*redis-'
+                if (@($cases).Count -lt 4) { throw "$name ($target) 缺少轻推 Redis 联调用例。" }
             }
             if ($name -eq 'ZStack.Messaging.EasyNetQ.Tests' -and $rabbit) {
                 $deliveries = $report.TestRun.Results.UnitTestResult.testName -match 'RabbitMqTests.*rabbit-'

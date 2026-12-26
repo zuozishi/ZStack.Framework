@@ -34,6 +34,13 @@
       "defaultValue": "net10.0",
       "replaces": "__FRAMEWORK__"
     },
+    "EnableQingTui": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "引用轻推核心包，并在提供 QingTuiClient 配置时注册客户端。",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
     "EnableHangfire": {
       "type": "parameter",
       "datatype": "bool",
@@ -88,6 +95,12 @@
   "sources": [
     {
       "modifiers": [
+        {
+          "condition": "(!EnableQingTui)",
+          "exclude": [
+            "QINGTUI.md"
+          ]
+        },
         {
           "condition": "(!Hangfire)",
           "exclude": [

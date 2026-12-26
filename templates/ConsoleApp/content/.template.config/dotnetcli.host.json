@@ -4,6 +4,10 @@
       "longName": "framework",
       "shortName": "f"
     },
+    "EnableQingTui": {
+      "longName": "qingtui",
+      "shortName": "qt"
+    },
     "EnableHangfire": {
       "longName": "hangfire",
       "shortName": "hf"

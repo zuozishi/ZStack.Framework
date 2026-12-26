@@ -6,6 +6,9 @@ using ZStack.AspNetCore;
 #if (DirectoryConfiguration)
 using ZStack.Configuration;
 #endif
+#if (EnableQingTui)
+using ZStack.QingTui;
+#endif
 
 var builder = OrdersApplication.CreateBuilder(args);
 #if (Hangfire)
@@ -32,6 +35,13 @@ public static class OrdersApplication
             .Validate(options => !string.IsNullOrWhiteSpace(options.DefaultStatus),
                 "Orders:DefaultStatus 不能为空。")
             .ValidateOnStart();
+#endif
+#if (EnableQingTui)
+        var qingTui = builder.Configuration.GetSection("QingTuiClient");
+        if (qingTui.Exists())
+        {
+            builder.Services.AddZStackQingTui(qingTui);
+        }
 #endif
 #if (HangfireDashboard)
         // 接入应用自己的登录流程。只读管理页要求 JobReader 角色。

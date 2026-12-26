@@ -1,5 +1,8 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/ZStack.QingTui/ZStack.QingTui.csproj" />
+    <Project Path="src/ZStack.QingTui.Redis/ZStack.QingTui.Redis.csproj" />
+    <Project Path="src/ZStack.QingTui.AspNetCore/ZStack.QingTui.AspNetCore.csproj" />
     <Project Path="src/ZStack.Hangfire/ZStack.Hangfire.csproj" />
     <Project Path="src/ZStack.Hangfire.Redis/ZStack.Hangfire.Redis.csproj" />
     <Project Path="src/ZStack.Hangfire.PostgreSql/ZStack.Hangfire.PostgreSql.csproj" />
@@ -18,6 +21,9 @@
     <Project Path="tools/ZStack.Database.Deploy/ZStack.Database.Deploy.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ZStack.QingTui.Tests/ZStack.QingTui.Tests.csproj" />
+    <Project Path="tests/ZStack.QingTui.Redis.Tests/ZStack.QingTui.Redis.Tests.csproj" />
+    <Project Path="tests/ZStack.QingTui.AspNetCore.Tests/ZStack.QingTui.AspNetCore.Tests.csproj" />
     <Project Path="tests/ZStack.Hangfire.Tests/ZStack.Hangfire.Tests.csproj" />
     <Project Path="tests/ZStack.Hangfire.AspNetCore.Tests/ZStack.Hangfire.AspNetCore.Tests.csproj" />
     <Project Path="tests/ZStack.Hangfire.IntegrationTests/ZStack.Hangfire.IntegrationTests.csproj" />
@@ -37,6 +43,7 @@
     <Project Path="templates/WebApi/ZStack.Framework.Templates.WebApi.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/QingTuiDemo/QingTuiDemo.csproj" />
     <Project Path="samples/HangfireDemo/HangfireDemo.csproj" />
     <Project Path="samples/EventBusDemo/EventBusDemo.csproj" />
     <Project Path="samples/DatabaseDeployment/Models/DeploymentModels.csproj" />

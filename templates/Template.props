@@ -18,6 +18,7 @@
     <None Include="README.md" Pack="true" PackagePath="/" />
     <None Include="../project.gitignore" Pack="true" PackagePath="content/.gitignore" />
     <None Include="../Hangfire/HANGFIRE.md" Pack="true" PackagePath="content/" />
+    <None Include="../QingTui/QINGTUI.md" Pack="true" PackagePath="content/" />
     <None Include="content/**/*.cs;content/**/*.md;content/**/*.slnx;content/**/.template.config/*.json;content/**/Configuration/defaults/*.json"
           Exclude="content/**/bin/**;content/**/obj/**;content/**/.vs/**"
           Pack="true" PackagePath="content/" />

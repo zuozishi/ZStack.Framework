@@ -8,6 +8,10 @@
       "longName": "directory-config",
       "shortName": "dc"
     },
+    "EnableQingTui": {
+      "longName": "qingtui",
+      "shortName": "qt"
+    },
     "EnableHangfire": {
       "longName": "hangfire",
       "shortName": "hf"

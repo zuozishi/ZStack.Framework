@@ -6,4 +6,6 @@
 
 进入生成目录，运行 `dotnet test` 后执行 `dotnet run --project src -- --urls http://127.0.0.1:5080`。可访问 `/api/health` 和 `/api/orders/1`。测试使用本机动态端口，无需外部服务。
 
+添加 `--qingtui` 可引用 `ZStack.QingTui`。提供 `QingTuiClient` 配置后才注册客户端，无凭据时可直接离线运行。生成后参阅 `QINGTUI.md`。
+
 添加 `--hangfire` 可启用后台任务和进度条。`--hangfire-storage memory|redis|postgresql|sqlserver` 选择存储，`--hangfire-serilog` 启用任务日志，`--hangfire-dashboard` 映射只读 `/hangfire`。任意一个选项即可启用后台任务。查看 Dashboard 需接入登录并授予 `JobReader` 角色。持久化存储通过 `ConnectionStrings__Jobs` 配置，关系库默认关闭自动建表。生成后参阅 `HANGFIRE.md`。

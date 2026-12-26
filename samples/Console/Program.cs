@@ -1,5 +1,7 @@
 #if (Hangfire)
 using Hangfire;
+#endif
+#if (Hangfire || EnableQingTui)
 using Microsoft.Extensions.Configuration;
 #endif
 using Microsoft.Extensions.DependencyInjection;
@@ -7,6 +9,9 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ZStack.Configuration;
+#if (EnableQingTui)
+using ZStack.QingTui;
+#endif
 
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
@@ -20,6 +25,13 @@ builder.Services.AddOptions<ImportOptions>()
     .Validate(o => o.BatchSize is > 0 and <= 1000, "Import:BatchSize 必须介于 1 和 1000 之间。")
     .ValidateOnStart();
 
+#if (EnableQingTui)
+var qingTui = builder.Configuration.GetSection("QingTuiClient");
+if (qingTui.Exists())
+{
+    builder.Services.AddZStackQingTui(qingTui);
+}
+#endif
 #if (Hangfire)
 builder.Services.AddBackgroundJobs(builder.Configuration);
 #endif

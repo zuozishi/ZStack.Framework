@@ -15,6 +15,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 #endif
 using Xunit;
+#if (EnableQingTui)
+using ZStack.QingTui;
+#endif
 
 public sealed class OrdersApiTests : IAsyncLifetime
 {
@@ -24,7 +27,14 @@ public sealed class OrdersApiTests : IAsyncLifetime
 
     public OrdersApiTests()
     {
+#if (EnableQingTui)
+        var builder = OrdersApplication.CreateBuilder([
+            "--QingTuiClient:Clients:0:AppId=offline-test",
+            "--QingTuiClient:Clients:0:Secret=test-only"
+        ]);
+#else
         var builder = OrdersApplication.CreateBuilder([]);
+#endif
         builder.WebHost.UseUrls("http://127.0.0.1:0");
 #if (Hangfire)
         // 测试使用独立内存存储，不连接应用配置的任务库。
@@ -90,6 +100,15 @@ public sealed class OrdersApiTests : IAsyncLifetime
             Assert.Contains(BackgroundJobs.HeartbeatId, html);
             Assert.DoesNotContain("/recurring/trigger", html);
         }
+    }
+
+#endif
+#if (EnableQingTui)
+    [Fact]
+    public void QingTuiClientResolvesOffline()
+    {
+        var clients = _app.Services.GetRequiredService<IQingTuiClientService>();
+        Assert.Equal("offline-test", clients.Get("offline-test").AppId);
     }
 
 #endif

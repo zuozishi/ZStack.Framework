@@ -9,6 +9,7 @@
 - `src/ZStack.SqlSugar` 提供按作用域隔离的数据访问。示例和测试显式引用 SQLite 驱动，运行时不执行结构或种子变更。实体赋值和慢 SQL 按数据源启用。
 - `src/ZStack.Hangfire` 负责调度、显式周期登记和可选执行服务器。存储由宿主选择。`src/ZStack.Hangfire.Console` 提供可选的原生进度条和作用域工厂。`src/ZStack.Hangfire.AspNetCore` 单独提供带授权的 Dashboard。`src/ZStack.Hangfire.Redis`、`src/ZStack.Hangfire.PostgreSql` 和 `src/ZStack.Hangfire.SqlServer` 分别提供持久化存储，`src/ZStack.Hangfire.Serilog` 将任务日志写入当前执行的控制台。两个模板默认关闭 Hangfire。离线使用内存存储，Redis、PostgreSQL 和 SQL Server 联调仅连接本机专用测试实例，参见 [Hangfire 联调](README.md#hangfire-示例与联调)。
 - `src/ZStack.Messaging.EasyNetQ` 提供 RabbitMQ 连接和显式订阅。普通测试离线运行。配置 `ZSTACK_TEST_RABBITMQ_PORT` 后仅在本机专用虚拟主机 `zstack_test_bus` 测试，参见 [EventBus 联调](README.md#eventbus-示例与联调)。
+- `src/ZStack.QingTui` 提供轻推客户端，`ZStack.QingTui.Redis` 和 `ZStack.QingTui.AspNetCore` 分别提供共享凭据与回调端点。示例和测试不调用企业环境。设置 `ZSTACK_TEST_QINGTUI_REDIS_PORT` 后仅连接本机专用 Redis，参见[轻推联调](README.md#轻推示例与联调)。
 - `src/ZStack.Ids` 提供独立雪花发号，`src/ZStack.Ids.Redis` 提供可选的 WorkerId 租约。SqlSugar 只通过宿主提供的委托获取长整型主键。
 - `tools/ZStack.Database.Deploy` 打包为独立的 `zstack-db` 工具。`status` 和 `plan` 仅读取目标库，`apply` 显式迁移一个数据源。SQLite 试跑内存副本，服务端仅列出待执行版本。CodeFirst 使用可信 DLL 和显式类型创建新表，`AddColumns` 仅为已登记表追加普通可空列，`Seed` 支持按主键插入和指定列更新。其他结构变更走新 SQL 版本。验证部署变更使用临时数据库，已执行的脚本保持原样并通过新增版本升级。
 - `samples` 展示各个包的独立用法。`tests` 使用 xUnit v3，Web 测试仅监听本机动态端口。

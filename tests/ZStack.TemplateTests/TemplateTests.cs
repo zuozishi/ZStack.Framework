@@ -37,6 +37,36 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConsoleWithQingTuiRunsOffline(bool hangfire)
+    {
+        var name = hangfire ? "Messaging.Worker" : "Messaging.Job";
+        var directory = await packages.GenerateAsync("zstack-console", name, false,
+            hangfire ? ["--qingtui", "--hangfire"] : ["--qingtui"]);
+        var output = Path.Combine(directory, "published");
+        await packages.Dotnet.RunAsync(directory, "publish", "-c", "Release", "--no-restore", "-o", output);
+        var assembly = Path.Combine(output, name + ".dll");
+        if (hangfire)
+        {
+            packages.CheckJobReferences(directory, "memory", false, false, "ZStack.Configuration", "ZStack.QingTui");
+            var run = await packages.Dotnet.RunAsync(directory, assembly, "--Jobs:RunOnce=true");
+            Assert.Contains("Succeeded", run);
+        }
+        else
+        {
+            packages.CheckReferences(directory, "ZStack.Configuration", "ZStack.QingTui");
+            const string jsonLog = "--Logging:Console:FormatterName=json";
+            var offline = await packages.Dotnet.RunAsync(directory, assembly, jsonLog);
+            Assert.Equal(100, ReadBatchSize(offline));
+            var configured = await packages.Dotnet.RunAsync(directory, assembly, jsonLog,
+                "--QingTuiClient:Clients:0:AppId=offline-test", "--QingTuiClient:Clients:0:Secret=test-only");
+            Assert.Equal(100, ReadBatchSize(configured));
+            Assert.DoesNotContain("test-only", configured);
+        }
+    }
+
+    [Theory]
     [InlineData("memory", false)]
     [InlineData("Redis", true)]
     [InlineData("PostgreSql", false)]
@@ -120,12 +150,13 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task WebApiRunsItsTestsAndPublishesOnlySelectedFeatures(bool configured)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task WebApiRunsItsTestsAndPublishesOnlySelectedFeatures(bool configured, bool qingTui)
     {
-        var name = configured ? "Configured-Api" : "Orders.Api";
-        var directory = await packages.GenerateAsync("zstack-webapi", name, configured);
+        var name = qingTui ? "Messaging.Api" : configured ? "Configured-Api" : "Orders.Api";
+        var directory = await packages.GenerateAsync("zstack-webapi", name, configured, qingTui ? ["--qingtui"] : []);
         var source = Path.Combine(directory, "src");
         Assert.False(File.Exists(Path.Combine(source, "BackgroundJobs.cs")));
         Assert.False(File.Exists(Path.Combine(source, "appsettings.json")));
@@ -133,17 +164,19 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
         Assert.Equal(configured, Directory.Exists(options));
         var program = await File.ReadAllTextAsync(Path.Combine(source, "Program.cs"), Token);
         Assert.Equal(configured, program.Contains("AddZStackDirectoryDefaults", StringComparison.Ordinal));
+        List<string> libraries = ["ZStack.AspNetCore"];
         if (configured)
         {
-            packages.CheckReferences(source, "ZStack.AspNetCore", "ZStack.Configuration");
+            libraries.Add("ZStack.Configuration");
             var environment = Directory.CreateDirectory(Path.Combine(options, "environments", "Production"));
             await File.WriteAllTextAsync(Path.Combine(environment.FullName, "orders.ini"),
                 "[Orders]\nDefaultStatus=ready", Token);
         }
-        else
+        if (qingTui)
         {
-            packages.CheckReferences(source, "ZStack.AspNetCore");
+            libraries.Add("ZStack.QingTui");
         }
+        packages.CheckReferences(source, [.. libraries]);
 
         var reports = Environment.GetEnvironmentVariable("ZSTACK_TEMPLATE_RESULTS") ?? directory;
         var report = $"Generated.{name}.{Framework}.trx";
@@ -151,7 +184,7 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
             "--results-directory", reports, "--logger", $"trx;LogFileName={report}");
         var counters = XDocument.Load(Path.Combine(reports, report)).Descendants()
             .Single(element => element.Name.LocalName == "Counters");
-        Assert.True((int)counters.Attribute("passed")! >= (configured ? 8 : 7));
+        Assert.True((int)counters.Attribute("passed")! >= (configured || qingTui ? 8 : 7));
         Assert.Equal((int)counters.Attribute("total")!, (int)counters.Attribute("passed")!);
 
         var output = Path.Combine(directory, "published");

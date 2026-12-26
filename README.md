@@ -15,6 +15,9 @@
 | [ZStack.Hangfire.Serilog](src/ZStack.Hangfire.Serilog/README.md) | `services.AddZStackHangfireSerilog()` 和 `log.WriteTo.ZStackHangfire(sp)` | 按本次任务执行记录 Serilog 日志 |
 | [ZStack.Hangfire.AspNetCore](src/ZStack.Hangfire.AspNetCore/README.md) | `app.MapZStackHangfireDashboard(policy)` | 按应用授权策略映射管理界面，默认只读 |
 | [ZStack.Messaging.EasyNetQ](src/ZStack.Messaging.EasyNetQ/README.md) | `services.AddZStackEasyNetQ(section)` | RabbitMQ 消息发布、显式订阅、作用域消费、重试和错误队列 |
+| [ZStack.QingTui](src/ZStack.QingTui/README.md) | `services.AddZStackQingTui(section)` | 多应用凭据、身份、JS 签名、通讯录、媒体、消息、待办和流式文本 |
+| [ZStack.QingTui.Redis](src/ZStack.QingTui.Redis/README.md) | `services.AddZStackQingTuiRedis(prefix, key)` | 跨实例加密共享令牌和票据，协调刷新 |
+| [ZStack.QingTui.AspNetCore](src/ZStack.QingTui.AspNetCore/README.md) | `app.MapZStackQingTuiMessages(...)` 和 `app.MapZStackQingTuiEvents(...)` | 用户消息验签、解密和智能助理事件接收、去重 |
 | [ZStack.Ids](src/ZStack.Ids/README.md) | `services.AddZStackIds(workerId: 17)` | 独立雪花 ID 生成器，节点编号由部署方独占分配 |
 | [ZStack.Ids.Redis](src/ZStack.Ids.Redis/README.md) | `services.AddZStackRedisIds(o => o.KeyPrefix = "orders:dev")` | 由宿主提供 Redis 连接，按租约分配并续期 WorkerId |
 
@@ -30,6 +33,8 @@
 两个模板默认生成 `net10.0` 项目。当前版本为本地预览，先按[模板使用说明](templates/README.md)安装本次打包的模板并指定本地还原源。
 
 两个模板均可通过 `--hangfire` 启用内存 Worker、五分钟心跳和进度条。也可直接使用 `--hangfire-storage redis|postgresql|sqlserver`，按需追加 `--hangfire-serilog`。Web API 支持 `--hangfire-dashboard`，需对接登录和角色。详见[模板选项](templates/README.md#选配-hangfire)。
+
+两个模板都可用 [`--qingtui`](templates/README.md#选配轻推) 引入轻推核心包，提供应用配置后才注册客户端。首次启动无需平台凭据。
 
 ```powershell
 dotnet new zstack-console -n ImportJob --no-update-check
@@ -48,7 +53,7 @@ dotnet test ZStack.Framework.slnx -c Release --no-build
 
 使用 PowerShell 7 运行与 CI 相同的检查。脚本先构建并打包，核对各目标的 DLL、PDB 和包说明。随后在独立缓存中还原本次生成的包，比较文件哈希，核对各示例、运行库与测试项目的包依赖，并发布和运行 SQLite 与 Hangfire 心跳示例。只有使用 Redis 适配的项目才会引入 Redis 客户端。最后针对这些包逐项目、逐目标运行测试，任一组未执行用例即报错。
 
-模板测试会在临时目录安装本次打出的模板，在两个目标框架上生成控制台、最小 Web 和带目录配置的 Web 项目。测试覆盖还原、运行、发布和从其他工作目录启动。测试报告位于 `artifacts/results`。部署验证在隔离目录安装本次打包的工具，试跑主库升级、种子更新、重复执行、租户分表、实体建表、增量加列和强类型种子。验证通过后，九个运行库、符号包、两个模板包和部署工具包写入 `artifacts/packages`。脚本不会发布包。
+模板测试会在临时目录安装本次打出的模板，在两个目标框架上生成控制台、最小 Web 和带目录配置的 Web 项目。测试覆盖还原、运行、发布和从其他工作目录启动。测试报告位于 `artifacts/results`。部署验证在隔离目录安装本次打包的工具，试跑主库升级、种子更新、重复执行、租户分表、实体建表、增量加列和强类型种子。验证通过后，运行库、符号包、两个模板包和部署工具包写入 `artifacts/packages`。脚本不会发布包。
 
 ```powershell
 pwsh -NoProfile -File ./eng/verify.ps1
@@ -125,6 +130,19 @@ pwsh -NoProfile -File ./eng/verify.ps1
 
 生产接入见[包说明](src/ZStack.Messaging.EasyNetQ/README.md)、[配置 Schema](schemas/eventbus.schema.json)及[旧版迁移说明](docs/migration/EventBus.md)。两个模板默认均不依赖 RabbitMQ。
 
+## 轻推示例与联调
+
+运行[离线示例](samples/QingTuiDemo/Program.cs)可查看成员查询、OpenID 映射、模拟单人消息回执和 JS 签名。普通测试使用模拟响应和本机动态端口。完整验证会从打包结果发布并运行示例，检测到 Node.js 22 或更新版本时也会运行网页及智能助理的离线测试。
+
+```powershell
+dotnet run --project samples/QingTuiDemo -c Release -f net10.0
+node --test samples/QingTuiWeb/qingtui-web.test.mjs samples/QingTuiAssistant/assistant.test.mjs
+```
+
+可选 Redis 联调只连接 `127.0.0.1` 的专用实例，使用数据库 12 与随机前缀。设置 `ZSTACK_TEST_QINGTUI_REDIS_PORT` 为该实例的端口后运行 `dotnet test tests/ZStack.QingTui.Redis.Tests -c Release` 或完整验证脚本。测试无需轻推账号。
+
+参见[轻推迁移指南](docs/migration/QingTui.md)、[配置 Schema](schemas/qingtui.schema.json)、[通讯录迁移](docs/migration/QingTui.Directory.md)和[消息与待办](docs/migration/QingTui.Messages.md)。
+
 ## SqlSugar 示例
 
 [SqlSugarDemo](samples/SqlSugarDemo/Program.cs) 只使用随示例发布的 [SQLite 内存库配置](samples/SqlSugarDemo/appsettings.json)，无需外部数据库或预建表。示例按订单 ID 排序，查询第 2 页，输出 `Main | page=2/2 total=3 order=3 status=shipped`。
@@ -187,6 +205,6 @@ pwsh -NoProfile -File ./eng/verify-runtime.ps1 -Provider Kdbndp -KingbaseMode sq
 - [模块边界与迁移](docs/architecture/模块边界与迁移.md) 记录旧包去向、调用替换和回退条件。
 - [原型验证与验收](docs/architecture/原型验证与验收.md) 列出各阶段验收要求。[旧版架构复盘](docs/review/架构复盘.md) 基于 `net10` 分支的 `9a794de`。
 
-调度和轻推等集成仍在后续阶段。旧版依赖 `Inject()`、`UseZStackInject()` 或全局 `App` 的应用需要按迁移文档调整入口。
+旧版依赖 `Inject()`、`UseZStackInject()` 或全局 `App` 的应用需要按迁移文档调整入口。
 
 [MIT License](LICENSE) · [中文译文](LICENSE.zh)

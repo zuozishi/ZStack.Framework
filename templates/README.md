@@ -8,6 +8,17 @@
 
 目标框架可选 `-f net10.0` 或 `-f net11.0`，默认 `net10.0`。使用 .NET 11 SDK 构建仓库。仅生成 .NET 10 应用时也可使用 .NET 10 SDK。
 
+## 选配轻推
+
+给任一模板添加 `--qingtui` 即可引入对应版本的 `ZStack.QingTui` 核心包。默认关闭，可与目录配置和 Hangfire 选项组合。
+
+```powershell
+dotnet new zstack-console -n Messaging.Job --qingtui
+dotnet new zstack-webapi -n Messaging.Api --qingtui
+```
+
+未提供 `QingTuiClient` 配置节时，生成的项目可直接离线运行。按 [QINGTUI.md](QingTui/QINGTUI.md) 通过环境变量注入应用标识和密钥后，应用启动时会注册客户端，启动过程不会调用轻推接口。
+
 ## 选配 Hangfire
 
 两个模板默认均不引入 Hangfire。以下任一选项都会启用 Worker、五分钟心跳和任务进度条，只包含所选驱动。

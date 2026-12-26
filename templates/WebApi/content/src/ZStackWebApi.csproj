@@ -11,6 +11,9 @@
     <Content Update="Configuration/**/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Configuration/**/*.ini" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!--#endif -->
+    <!--#if (EnableQingTui) -->
+    <PackageReference Include="ZStack.QingTui" Version="[__ZSTACK__]" />
+    <!--#endif -->
     <!--#if (Hangfire) -->
     <PackageReference Include="ZStack.Hangfire.Console" Version="[__ZSTACK__]" />
     <!--#if (HangfireStorage == "redis") -->

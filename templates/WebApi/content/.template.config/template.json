@@ -48,6 +48,13 @@
       "defaultValue": "false",
       "defaultIfOptionWithoutValue": "true"
     },
+    "EnableQingTui": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "引用轻推核心包，并在提供 QingTuiClient 配置时注册客户端。",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
     "EnableHangfire": {
       "type": "parameter",
       "datatype": "bool",
@@ -113,6 +120,12 @@
           "condition": "(!DirectoryConfiguration)",
           "exclude": [
             "src/Configuration/**"
+          ]
+        },
+        {
+          "condition": "(!EnableQingTui)",
+          "exclude": [
+            "QINGTUI.md"
           ]
         },
         {
