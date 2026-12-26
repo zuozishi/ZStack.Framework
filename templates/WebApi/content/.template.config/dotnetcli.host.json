@@ -8,6 +8,18 @@
       "longName": "directory-config",
       "shortName": "dc"
     },
+    "UseSqlSugar": {
+      "longName": "sqlsugar",
+      "shortName": "sql"
+    },
+    "SqlSugarProvider": {
+      "longName": "sqlsugar-provider",
+      "shortName": "sqlp"
+    },
+    "EnableEventBus": {
+      "longName": "eventbus",
+      "shortName": "eb"
+    },
     "CacheBackend": {
       "longName": "cache",
       "shortName": "ca"

@@ -21,6 +21,7 @@
 - `tools/ZStack.Database.Deploy` 打包为独立的 `zstack-db` 工具。`status` 和 `plan` 仅读取目标库，`apply` 显式迁移一个数据源。SQLite 试跑内存副本，服务端仅列出待执行版本。CodeFirst 使用可信 DLL 和显式类型创建新表，`AddColumns` 仅为已登记表追加普通可空列，`Seed` 支持按主键插入和指定列更新。其他结构变更走新 SQL 版本。验证部署变更使用临时数据库，已执行的脚本保持原样并通过新增版本升级。
 - `samples` 展示各个包的独立用法。`tests` 使用 xUnit v3，Web 测试仅监听本机动态端口。
 - `templates` 提供 `zstack-console` 和 `zstack-webapi`。模板打包项目引用 `Template.props`，由它向打包副本写入版本。Console 的入口和配置取自 `samples/Console`。
+- 两个模板共享 `templates/SqlSugar` 和 `templates/EventBus`。数据库示例只读，生成项目的测试使用独立配置。RabbitMQ 联调只传入本机专用虚拟主机的凭据。修改驱动选择时同步验证双模板的实际包引用、默认禁用和组合启动。
 - `tests/ZStack.TemplateTests` 使用隔离的 CLI 目录和包缓存。通过 `eng/verify.ps1` 运行时直接安装本次构建的包，单独执行 `dotnet test` 时会在临时目录重新打包。
 - 设计约定与迁移说明见 [架构设计](docs/architecture/新一代架构设计方案.md)。旧版复盘仅作为历史行为记录。
 

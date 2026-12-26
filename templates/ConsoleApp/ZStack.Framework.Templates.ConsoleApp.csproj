@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="../Template.props" />
   <PropertyGroup>
-    <Description>zstack-console 通用宿主、目录配置、启动校验和可选的 Hangfire Worker 与 Serilog 任务日志。</Description>
+    <Description>zstack-console 通用宿主、目录配置、启动校验和可选的 SqlSugar、EventBus、Hangfire Worker 与 Serilog 任务日志。</Description>
   </PropertyGroup>
   <ItemGroup>
     <None Include="../../samples/Console/Program.cs" Pack="true" PackagePath="content/" />
@@ -9,6 +9,7 @@
           PackagePath="content/Configuration/defaults/" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="../SqlSugar/OrderDatabase.cs;../EventBus/OrderMessaging.cs" Pack="true" PackagePath="content/" />
     <None Include="../Hangfire/BackgroundJobs.cs;../Hangfire/appsettings.json" Pack="true" PackagePath="content/" />
   </ItemGroup>
 </Project>

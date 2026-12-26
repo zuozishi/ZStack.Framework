@@ -34,6 +34,41 @@
       "defaultValue": "net10.0",
       "replaces": "__FRAMEWORK__"
     },
+    "UseSqlSugar": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "启用 SqlSugar，默认使用 SQLite 内存库。",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
+    "SqlSugarProvider": {
+      "type": "parameter",
+      "datatype": "choice",
+      "description": "启用 SqlSugar 并选择驱动。服务端数据库需要配置 ConnectionStrings__Orders。",
+      "choices": [
+        { "choice": "sqlite", "description": "SQLite" },
+        { "choice": "postgresql", "description": "PostgreSQL" },
+        { "choice": "mysql", "description": "MySQL" },
+        { "choice": "sqlserver", "description": "SQL Server" },
+        { "choice": "oracle", "description": "Oracle" },
+        { "choice": "kingbase", "description": "金仓 KingbaseES" }
+      ]
+    },
+    "SqlSugarServer": {
+      "type": "computed",
+      "value": "(SqlSugarProvider == \"postgresql\" || SqlSugarProvider == \"mysql\" || SqlSugarProvider == \"sqlserver\" || SqlSugarProvider == \"oracle\" || SqlSugarProvider == \"kingbase\")"
+    },
+    "EnableSqlSugar": {
+      "type": "computed",
+      "value": "(UseSqlSugar || SqlSugarServer || SqlSugarProvider == \"sqlite\")"
+    },
+    "EnableEventBus": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "添加 RabbitMQ 消息发布与消费。有 EventBus 配置时才连接代理。",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
     "CacheBackend": {
       "type": "parameter",
       "datatype": "choice",
@@ -141,6 +176,20 @@
   "sources": [
     {
       "modifiers": [
+        {
+          "condition": "(!EnableSqlSugar)",
+          "exclude": [
+            "OrderDatabase.cs",
+            "SQLSUGAR.md"
+          ]
+        },
+        {
+          "condition": "(!EnableEventBus)",
+          "exclude": [
+            "OrderMessaging.cs",
+            "EVENTBUS.md"
+          ]
+        },
         {
           "condition": "(!UseSerilog)",
           "exclude": [

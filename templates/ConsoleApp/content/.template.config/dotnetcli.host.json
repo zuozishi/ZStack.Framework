@@ -4,6 +4,18 @@
       "longName": "framework",
       "shortName": "f"
     },
+    "UseSqlSugar": {
+      "longName": "sqlsugar",
+      "shortName": "sql"
+    },
+    "SqlSugarProvider": {
+      "longName": "sqlsugar-provider",
+      "shortName": "sqlp"
+    },
+    "EnableEventBus": {
+      "longName": "eventbus",
+      "shortName": "eb"
+    },
     "CacheBackend": {
       "longName": "cache",
       "shortName": "ca"

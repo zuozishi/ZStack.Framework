@@ -13,6 +13,34 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="__HOST11__" />
     <!--#endif -->
     <None Update="Configuration/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!--#if (EnableSqlSugar) -->
+    <PackageReference Include="ZStack.SqlSugar" Version="[__ZSTACK__]" />
+    <!--#if (!SqlSugarServer) -->
+    <!--#if (Framework == "net10.0") -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="__HOST10__" />
+    <!--#else -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="__HOST11__" />
+    <!--#endif -->
+    <!--#elseif (SqlSugarProvider == "postgresql") -->
+    <PackageReference Include="Npgsql" Version="__NPGSQL__" />
+    <!--#elseif (SqlSugarProvider == "mysql") -->
+    <PackageReference Include="MySqlConnector" Version="__MYSQL__" />
+    <!--#elseif (SqlSugarProvider == "sqlserver") -->
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="__SQLCLIENT__" />
+    <!--#elseif (SqlSugarProvider == "oracle") -->
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="__ORACLE__" />
+    <!--#if (Framework == "net10.0") -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="__HOST10__" />
+    <!--#else -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="__HOST11__" />
+    <!--#endif -->
+    <!--#elseif (SqlSugarProvider == "kingbase") -->
+    <PackageReference Include="SqlSugarCore.Kdbndp" Version="__KDBNDP__" />
+    <!--#endif -->
+    <!--#endif -->
+    <!--#if (EnableEventBus) -->
+    <PackageReference Include="ZStack.Messaging.EasyNetQ" Version="[__ZSTACK__]" />
+    <!--#endif -->
     <!--#if (CacheMemory) -->
     <PackageReference Include="ZStack.Caching" Version="[__ZSTACK__]" />
     <!--#elseif (CacheRedis) -->

@@ -78,11 +78,17 @@ public sealed class TemplatePackages : IAsyncLifetime
         var openApi = scalar || switches.Contains("--openapi");
         Assert.Equal(openApi, File.Exists(Path.Combine(output, "OPENAPI.md")));
         var qingTui = switches.Contains("--qingtui");
-        var cache = switches.Contains("--cache") && !switches.Contains("none");
+        var cache = HasOption("--cache");
+        var sqlSugar = HasOption("--sqlsugar") || HasOption("--sqlsugar-provider");
+        var eventBus = HasOption("--eventbus");
+        Assert.Equal(sqlSugar, File.Exists(Path.Combine(output, "SQLSUGAR.md")));
+        Assert.Equal(eventBus, File.Exists(Path.Combine(output, "EVENTBUS.md")));
         Assert.Equal(cache, File.Exists(Path.Combine(output, "CACHE.md")));
         Assert.Equal(hangfire, File.Exists(Path.Combine(output, "HANGFIRE.md")));
         Assert.Equal(qingTui, File.Exists(Path.Combine(output, "QINGTUI.md")));
         var source = template == "zstack-console" ? output : Path.Combine(output, "src");
+        Assert.Equal(sqlSugar, File.Exists(Path.Combine(source, "OrderDatabase.cs")));
+        Assert.Equal(eventBus, File.Exists(Path.Combine(source, "OrderMessaging.cs")));
         var program = await File.ReadAllTextAsync(Path.Combine(source, "Program.cs"), TestContext.Current.CancellationToken);
         Assert.Equal(serilog ? 1 : 0, program.Split("AddZStackSerilog(").Length - 1);
         Assert.Equal(exceptions, program.Contains("AddZStackExceptions(", StringComparison.Ordinal));
@@ -91,6 +97,8 @@ public sealed class TemplatePackages : IAsyncLifetime
         Assert.Equal(openApi, program.Contains("MapZStackOpenApi(", StringComparison.Ordinal));
         Assert.Equal(scalar, program.Contains("MapZStackScalar(", StringComparison.Ordinal));
         Assert.Equal(cache, program.Contains("IZStackCache", StringComparison.Ordinal));
+        Assert.Equal(sqlSugar, program.Contains("AddOrderDatabase(", StringComparison.Ordinal));
+        Assert.Equal(eventBus, program.Contains("AddOrderMessaging(", StringComparison.Ordinal));
         Assert.Equal(qingTui, program.Contains("AddZStackQingTui", StringComparison.Ordinal));
         var project = await File.ReadAllTextAsync(Path.Combine(source, name + ".csproj"), TestContext.Current.CancellationToken);
         Assert.Equal(qingTui, project.Contains($"Include=\"ZStack.QingTui\" Version=\"[{Version}]\"", StringComparison.Ordinal));
@@ -98,6 +106,12 @@ public sealed class TemplatePackages : IAsyncLifetime
         await Dotnet.RunAsync(output, "restore", "--source", _feed, "--packages", Cache,
             $"-p:RestoreFallbackFolders={_fallback}");
         return output;
+
+        bool HasOption(string option)
+        {
+            var index = Array.IndexOf(switches, option);
+            return index >= 0 && switches.ElementAtOrDefault(index + 1) is not ("none" or "false");
+        }
     }
 
     public void CheckJobReferences(string directory, string storage, bool serilog, bool dashboard,
@@ -167,7 +181,12 @@ public sealed class TemplatePackages : IAsyncLifetime
             packages = packages.Where(p => !p.Name.StartsWith("StackExchange.Redis/", StringComparison.Ordinal) &&
                 !p.Name.StartsWith("Pipelines.Sockets.Unofficial/", StringComparison.Ordinal)).ToArray();
         }
-        if (libraries.Contains("ZStack.Hangfire"))
+        var bus = libraries.Contains("ZStack.Messaging.EasyNetQ");
+        var sqlSugar = libraries.Contains("ZStack.SqlSugar");
+        Assert.Equal(bus, packages.Any(p => p.Name.StartsWith("EasyNetQ/", StringComparison.Ordinal)));
+        Assert.Equal(bus, packages.Any(p => p.Name.StartsWith("RabbitMQ.Client/", StringComparison.Ordinal)));
+        Assert.Equal(sqlSugar, packages.Any(p => p.Name.StartsWith("SqlSugarCoreNoDrive/", StringComparison.Ordinal)));
+        if (libraries.Contains("ZStack.Hangfire") || sqlSugar || bus)
         {
             packages = packages.Where(p => p.Name.StartsWith("ZStack.", StringComparison.Ordinal)).ToArray();
         }

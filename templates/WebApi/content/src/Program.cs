@@ -79,6 +79,20 @@ builder.Services.AddZStackOpenTelemetry(builder.Configuration)
 #if (Hangfire)
 builder.Services.AddBackgroundJobs(builder.Configuration);
 #endif
+#if (EnableSqlSugar)
+try
+{
+    builder.Services.AddOrderDatabase(builder.Configuration);
+}
+catch (OrderDatabaseException error)
+{
+    Console.Error.WriteLine(error.Message);
+    return 1;
+}
+#endif
+#if (EnableEventBus)
+builder.Services.AddOrderMessaging(builder.Configuration);
+#endif
 var app = OrdersApplication.Build(builder);
 #if (CacheMemory || CacheRedis)
 app.MapGet("/api/examples/cache", async (IZStackCache cache, CancellationToken cancellationToken) =>
@@ -100,6 +114,9 @@ app.MapGet("/api/examples/telemetry", () =>
 });
 #endif
 await app.RunAsync();
+#if (EnableSqlSugar)
+return 0;
+#endif
 
 public static class OrdersApplication
 {
@@ -179,6 +196,29 @@ public static class OrdersApplication
 #endif
         app.MapControllers();
         app.MapGet("/api/health", () => TypedResults.Ok(new { status = "ok" }));
+#if (EnableSqlSugar || EnableEventBus)
+        if (app.Environment.IsDevelopment())
+        {
+#if (EnableSqlSugar)
+            app.MapGet("/api/examples/sqlsugar", (OrderDatabase database, CancellationToken token) =>
+                database.ReadAsync(token));
+#endif
+#if (EnableEventBus)
+            app.MapPost("/api/examples/eventbus", async Task<IResult> (HttpContext context) =>
+            {
+                var publisher = context.RequestServices.GetService<OrderPublisher>();
+                if (publisher is null)
+                {
+                    return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+                }
+
+                var orderId = await publisher.PublishAsync(context.RequestAborted);
+                return Results.Accepted(value: new OrderSubmitted(orderId));
+            }).Produces<OrderSubmitted>(StatusCodes.Status202Accepted)
+              .Produces(StatusCodes.Status503ServiceUnavailable);
+#endif
+        }
+#endif
 #if (UseOpenApi)
         app.MapZStackOpenApi();
 #endif

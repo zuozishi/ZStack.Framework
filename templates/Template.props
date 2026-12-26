@@ -20,6 +20,7 @@
     <None Include="../Serilog/SERILOG.md" Pack="true" PackagePath="content/" />
     <None Include="../Hangfire/HANGFIRE.md" Pack="true" PackagePath="content/" />
     <None Include="../Caching/CACHE.md" Pack="true" PackagePath="content/" />
+    <None Include="../SqlSugar/SQLSUGAR.md;../EventBus/EVENTBUS.md" Pack="true" PackagePath="content/" />
     <None Include="../QingTui/QINGTUI.md" Pack="true" PackagePath="content/" />
     <None Include="content/**/*.cs;content/**/*.md;content/**/*.slnx;content/**/.template.config/*.json;content/**/Configuration/defaults/*.json"
           Exclude="content/**/bin/**;content/**/obj/**;content/**/.vs/**"
@@ -31,7 +32,19 @@
   <Target Name="PrepareTemplateProjects">
     <WriteLinesToFile
       File="$(IntermediateOutputPath)content/%(_TemplateProject.RecursiveDir)%(_TemplateProject.Filename).csproj"
-      Lines="$([System.IO.File]::ReadAllText('%(_TemplateProject.FullPath)').Replace('__ZSTACK__', '$(PackageVersion)').Replace('__HOST10__', '$(ExtensionsVersion10)').Replace('__HOST11__', '$(ExtensionsVersion11)').Replace('__MEMORY__', '$(HangfireInMemoryVersion)').Replace('__TESTSDK__', '$(TestSdkVersion)').Replace('__XUNIT__', '$(XunitVersion)').Replace('__RUNNER__', '$(XunitRunnerVersion)'))"
+      Lines="$([System.IO.File]::ReadAllText('%(_TemplateProject.FullPath)')
+                 .Replace('__ZSTACK__', '$(PackageVersion)')
+                 .Replace('__HOST10__', '$(ExtensionsVersion10)')
+                 .Replace('__HOST11__', '$(ExtensionsVersion11)')
+                 .Replace('__MEMORY__', '$(HangfireInMemoryVersion)')
+                 .Replace('__TESTSDK__', '$(TestSdkVersion)')
+                 .Replace('__XUNIT__', '$(XunitVersion)')
+                 .Replace('__RUNNER__', '$(XunitRunnerVersion)')
+                 .Replace('__SQLCLIENT__', '$(SqlClientVersion)')
+                 .Replace('__KDBNDP__', '$(KdbndpVersion)')
+                 .Replace('__NPGSQL__', '$(NpgsqlVersion)')
+                 .Replace('__MYSQL__', '$(MySqlConnectorVersion)')
+                 .Replace('__ORACLE__', '$(OracleVersion)'))"
       Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <None Include="$(IntermediateOutputPath)content/%(_TemplateProject.RecursiveDir)%(_TemplateProject.Filename).csproj"

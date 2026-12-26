@@ -8,6 +8,29 @@
 
 目标框架可选 `-f net10.0` 或 `-f net11.0`，默认 `net10.0`。使用 .NET 11 SDK 构建仓库。仅生成 .NET 10 应用时也可使用 .NET 10 SDK。
 
+## 选配 SqlSugar 和 EventBus
+
+`zstack-console` 和 `zstack-webapi` 都可以单独选择数据库或消息功能，也可以组合使用。默认不引入相应的依赖、示例和文档。
+
+| 选项 | 生成项目的行为 |
+|---|---|
+| `--sqlsugar` | 使用 SQLite 内存库做只读查询，无需准备数据库 |
+| `--sqlsugar-provider` | 选择 `sqlite`、`postgresql`、`mysql`、`sqlserver`、`oracle` 或 `kingbase`，同时启用 SqlSugar |
+| `--eventbus` | 提供 EasyNetQ 发布端和 `OrderSubmitted` 消费者。省略整个 `EventBus` 节时保持离线 |
+
+```sh
+dotnet new zstack-console -n Orders.Import --sqlsugar --eventbus
+dotnet new zstack-webapi -n Orders.Api --sqlsugar --eventbus --scalar
+dotnet new zstack-webapi -n Orders.Postgres --sqlsugar-provider postgresql
+```
+
+从本地包试用时，先按下方步骤安装和还原。服务器连接通过 `ConnectionStrings__Orders` 提供，示例只查询常量，不创建表或修改数据。使用 `--hangfire-storage` 时任务库使用独立的 `ConnectionStrings__Jobs`。数据库驱动、传递依赖和示例查询详见生成项目的 [SQLSUGAR.md](SqlSugar/SQLSUGAR.md)。
+
+- Console 运行 `dotnet run --project Orders.Import` 可看到 `SqlSugar | provider=Sqlite value=1`。配置 RabbitMQ 后，追加 `-- --EventBusDemo:Publish=true` 发布一条消息并等待本实例消费。需要常驻时使用 `-- --EventBusDemo:Listen=true`。
+- Web API 运行 `dotnet run --project Orders.Api/src -- --environment Development --urls http://127.0.0.1:5080`。开发环境的 `GET /api/examples/sqlsugar` 返回数据库类型和查询结果。`POST /api/examples/eventbus` 在未配置时返回 503，发布成功时返回 202 和订单 ID。其他环境不映射这两个示例路由。
+- 消息连接、凭据、前缀与消费确认见 [EVENTBUS.md](EventBus/EVENTBUS.md)。不要在多个演示项目间复用队列前缀。只有明确请求发布才会发送演示消息。
+- 生成的 Web 测试使用独立配置，SQLite 在内存执行，服务端驱动仅检查注册。测试不连接部署环境的数据库或 RabbitMQ。
+
 ## 选配业务异常与统一响应
 
 Web API 模板默认直接返回订单。`--exceptions` 为订单不存在的情况指定业务码 10001，`--unify-result` 对订单控制器启用统一响应。可独立使用，也可一起使用。健康检查始终返回原始 JSON。

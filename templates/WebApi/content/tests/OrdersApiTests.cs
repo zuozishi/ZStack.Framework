@@ -10,11 +10,17 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+#if (EnableSqlSugar || EnableEventBus)
+using Microsoft.Extensions.Configuration;
+#endif
 using Microsoft.Extensions.DependencyInjection;
 #if (DirectoryConfiguration)
 using Microsoft.Extensions.Options;
 #endif
 using Xunit;
+#if (EnableSqlSugar)
+using ZStack.SqlSugar;
+#endif
 #if (EnableQingTui)
 using ZStack.QingTui;
 #endif
@@ -27,9 +33,9 @@ public sealed class OrdersApiTests : IAsyncLifetime
 
     public OrdersApiTests()
     {
-#if (UseOpenApi || EnableQingTui)
+#if (UseOpenApi || EnableQingTui || EnableSqlSugar || EnableEventBus)
         var builder = OrdersApplication.CreateBuilder([
-#if (UseOpenApi)
+#if (UseOpenApi || EnableSqlSugar || EnableEventBus)
             "--environment=Development",
 #endif
 #if (EnableQingTui)
@@ -41,6 +47,22 @@ public sealed class OrdersApiTests : IAsyncLifetime
         var builder = OrdersApplication.CreateBuilder([]);
 #endif
         builder.WebHost.UseUrls("http://127.0.0.1:0");
+#if (EnableSqlSugar)
+        // 测试不读取部署凭据。只对内存 SQLite 执行示例查询。
+        var database = new ConfigurationBuilder().AddInMemoryCollection().Build();
+#if (!SqlSugarServer)
+        database["ConnectionStrings:Orders"] = "Data Source=:memory:";
+#elif (SqlSugarProvider == "oracle")
+        database["ConnectionStrings:Orders"] = "Data Source=127.0.0.1";
+#else
+        database["ConnectionStrings:Orders"] = "Server=127.0.0.1";
+#endif
+        builder.Services.AddOrderDatabase(database);
+#endif
+#if (EnableEventBus)
+        // 空配置保持离线，避免测试进程连接真实消息队列。
+        builder.Services.AddOrderMessaging(new ConfigurationBuilder().Build());
+#endif
 #if (Hangfire)
         // 测试使用独立内存存储，不连接应用配置的任务库。
         builder.Services.AddZStackHangfire(_ => new InMemoryStorage()).AddHeartbeat();
@@ -68,6 +90,31 @@ public sealed class OrdersApiTests : IAsyncLifetime
         };
     }
 
+#if (EnableSqlSugar)
+    [Fact]
+    public async Task OrderDatabaseIsRegistered()
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        var sources = scope.ServiceProvider.GetRequiredService<ISqlSugarService>();
+        Assert.True(sources.Contains());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<OrderDatabase>());
+#if (!SqlSugarServer)
+        var result = await _client.GetFromJsonAsync<OrderDatabaseResult>("/api/examples/sqlsugar", Token);
+        Assert.Equal(new OrderDatabaseResult("Sqlite", 1), result);
+#endif
+    }
+
+#endif
+#if (EnableEventBus)
+    [Fact]
+    public async Task EventBusRequiresConfiguration()
+    {
+        Assert.Null(_app.Services.GetService<OrderPublisher>());
+        using var response = await _client.PostAsync("/api/examples/eventbus", null, Token);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+#endif
 #if (Hangfire)
     [Fact]
     public async Task HeartbeatRunsInIsolatedStorage()

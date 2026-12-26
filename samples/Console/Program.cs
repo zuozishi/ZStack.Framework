@@ -1,7 +1,7 @@
 #if (Hangfire)
 using Hangfire;
 #endif
-#if (Hangfire || EnableQingTui || CacheRedis)
+#if (Hangfire || EnableQingTui || CacheRedis || EnableEventBus)
 using Microsoft.Extensions.Configuration;
 #endif
 using Microsoft.Extensions.DependencyInjection;
@@ -87,6 +87,27 @@ if (qingTui.Exists())
 #if (Hangfire)
 builder.Services.AddBackgroundJobs(builder.Configuration);
 #endif
+#if (EnableSqlSugar)
+try
+{
+    builder.Services.AddOrderDatabase(builder.Configuration);
+}
+catch (OrderDatabaseException error)
+{
+    Console.Error.WriteLine(error.Message);
+    return 1;
+}
+#endif
+#if (EnableEventBus)
+var messagingEnabled = builder.Services.AddOrderMessaging(builder.Configuration);
+var publish = builder.Configuration.GetValue<bool>("EventBusDemo:Publish");
+var listen = builder.Configuration.GetValue<bool>("EventBusDemo:Listen");
+if ((publish || listen) && !messagingEnabled)
+{
+    Console.Error.WriteLine("请先配置 EventBus 节和连接凭据。");
+    return 1;
+}
+#endif
 using var host = builder.Build();
 try
 {
@@ -97,17 +118,46 @@ catch (OptionsValidationException)
     return 1;
 }
 
-#if (Hangfire)
-if (!builder.Configuration.GetValue<bool>("Jobs:RunOnce"))
-{
-    await host.WaitForShutdownAsync();
-    return 0;
-}
+#if (EnableSqlSugar || EnableEventBus || Hangfire)
+var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
 #endif
-
 try
 {
+#if (EnableSqlSugar)
+    await using (var scope = host.Services.CreateAsyncScope())
+    {
+        var database = scope.ServiceProvider.GetRequiredService<OrderDatabase>();
+        var result = await database.ReadAsync(lifetime.ApplicationStopping);
+        Console.WriteLine($"SqlSugar | provider={result.Provider} value={result.Value}");
+    }
+#endif
+#if (EnableEventBus)
+    if (publish)
+    {
+        var publisher = host.Services.GetRequiredService<OrderPublisher>();
+        try
+        {
+            await publisher.PublishAndWaitAsync(lifetime.ApplicationStopping);
+        }
+        catch (TimeoutException)
+        {
+            Console.Error.WriteLine("未在时限内确认演示消息，请检查消费者和队列，核实后再决定是否重试。");
+            return 1;
+        }
+        Console.WriteLine("EventBusDemo | published=1 received=1");
+    }
+    if (listen)
+    {
+        await host.WaitForShutdownAsync();
+        return 0;
+    }
+#endif
 #if (Hangfire)
+    if (!builder.Configuration.GetValue<bool>("Jobs:RunOnce"))
+    {
+        await host.WaitForShutdownAsync();
+        return 0;
+    }
     var manager = host.Services.GetRequiredService<IRecurringJobManagerV2>();
     var id = manager.TriggerJob(BackgroundJobs.HeartbeatId);
     using var connection = manager.Storage.GetConnection();
@@ -135,9 +185,29 @@ try
 #endif
     return 0;
 }
+#if (EnableSqlSugar)
+catch (OrderDatabaseException error)
+{
+    Console.Error.WriteLine(error.Message);
+    return 1;
+}
+#endif
+#if (EnableSqlSugar || EnableEventBus)
+catch (OperationCanceledException) when (lifetime.ApplicationStopping.IsCancellationRequested)
+{
+    return 0;
+}
+#endif
 finally
 {
+#if (EnableEventBus || Hangfire)
+    if (!lifetime.ApplicationStopped.IsCancellationRequested)
+    {
+        await host.StopAsync();
+    }
+#else
     await host.StopAsync();
+#endif
 }
 
 internal sealed class ImportOptions

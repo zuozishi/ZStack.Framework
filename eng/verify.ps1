@@ -531,6 +531,19 @@ try {
             if ([int]$counts.executed -lt 1 -or [int]$counts.passed -ne [int]$counts.total) {
                 throw "$name ($target) 存在未执行或未通过的测试。"
             }
+            if ($name -eq 'ZStack.TemplateTests') {
+                $cases = $report.TestRun.Results.UnitTestResult.testName
+                if (@($cases -match 'PublishedSqlSugarTemplateReadsFromInMemorySqlite').Count -lt 2 -or
+                    @($cases -match 'SqlSugarServerTemplatesRequireTheSelectedDriverAndAConnection').Count -lt 5 -or
+                    @($cases -match 'CombinedAdapters').Count -lt 2) {
+                    throw "$name ($target) 缺少 SqlSugar 驱动或双模板组合用例。"
+                }
+                foreach ($entry in 'EventBusConsole', 'EventBusWebApi') {
+                    if (!($cases -match "$entry.*Offline") -or ($rabbit -and !($cases -match "$entry.*RabbitMqLive"))) {
+                        throw "$name ($target) 未执行 $entry 要求的离线或 RabbitMQ 联调用例。"
+                    }
+                }
+            }
             if ($name -eq 'ZStack.Caching.Tests') {
                 $cases = $report.TestRun.Results.UnitTestResult.testName
                 if ($cacheLive -and @($cases -match 'BackendTests.*"redis"').Count -lt 6) {

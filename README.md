@@ -43,6 +43,8 @@
 
 两个模板默认生成 `net10.0` 项目。当前版本为本地预览，先按[模板使用说明](templates/README.md)安装本次打包的模板并指定本地还原源。
 
+两个模板支持 [`--sqlsugar`、`--sqlsugar-provider` 和 `--eventbus`](templates/README.md#选配-sqlsugar-和-eventbus)。默认关闭，可单独使用或组合接入。未提供 RabbitMQ 配置时可用 SQLite 内存库离线运行。
+
 通过 [`--cache memory` 或 `--cache redis`](templates/README.md#选配通用缓存) 选择通用缓存。默认不启用，独立于任务存储。
 
 两个模板均可通过 `--hangfire` 启用内存 Worker、五分钟心跳和进度条。也可直接使用 `--hangfire-storage redis|postgresql|sqlserver`，按需追加 `--hangfire-serilog`。Web API 支持 `--hangfire-dashboard`，需对接登录和角色。详见[模板选项](templates/README.md#选配-hangfire)。

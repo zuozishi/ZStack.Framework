@@ -10,9 +10,17 @@ internal sealed class DotnetCli(string root)
     public async Task<string> RunAsync(string directory, params string[] arguments) =>
         await RunAsync(directory, 0, arguments);
 
-    public async Task<string> RunAsync(string directory, int expectedExitCode, params string[] arguments)
+    public Task<string> RunAsync(string directory, int expectedExitCode, params string[] arguments) =>
+        ExecuteAsync(directory, expectedExitCode, null, arguments);
+
+    public Task<string> RunWithEnvironmentAsync(
+        string directory, IReadOnlyDictionary<string, string> environment, params string[] arguments) =>
+        ExecuteAsync(directory, 0, environment, arguments);
+
+    private async Task<string> ExecuteAsync(string directory, int expectedExitCode,
+        IReadOnlyDictionary<string, string>? environment, string[] arguments)
     {
-        using var process = Start(directory, arguments);
+        using var process = Start(directory, arguments, environment);
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
@@ -31,10 +39,23 @@ internal sealed class DotnetCli(string root)
         }
     }
 
-    public async Task WithServerAsync(string assembly, Func<HttpClient, Task> check, params string[] options)
+    public Task WithServerAsync(string assembly, Func<HttpClient, Task> check, params string[] options) =>
+        WithServerEnvironmentAsync(assembly, null, check, options);
+
+    public Task WithServerEnvironmentAsync(string assembly, IReadOnlyDictionary<string, string>? environment,
+        Func<HttpClient, Task> check, params string[] options) =>
+        WithServerEnvironmentAsync(assembly, environment, (client, output) =>
+        {
+            // 持续读取后台服务的输出，避免进程因管道写满而阻塞。
+            _ = output.BaseStream.CopyToAsync(Stream.Null, Token);
+            return check(client);
+        }, options);
+
+    public async Task WithServerEnvironmentAsync(string assembly, IReadOnlyDictionary<string, string>? environment,
+        Func<HttpClient, StreamReader, Task> check, params string[] options)
     {
         using var process = Start(root, [assembly, "--urls", "http://127.0.0.1:0",
-            "--Logging:LogLevel:Default=Warning", "--Logging:LogLevel:Microsoft.Hosting.Lifetime=Information", .. options]);
+            "--Logging:LogLevel:Default=Warning", "--Logging:LogLevel:Microsoft.Hosting.Lifetime=Information", .. options], environment);
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
@@ -66,7 +87,7 @@ internal sealed class DotnetCli(string root)
                     BaseAddress = new Uri(line[index..end]),
                     Timeout = TimeSpan.FromSeconds(10)
                 };
-                await check(client);
+                await check(client, process.StandardOutput);
                 return;
             }
 
@@ -78,7 +99,7 @@ internal sealed class DotnetCli(string root)
         }
     }
 
-    private Process Start(string directory, params string[] arguments)
+    private Process Start(string directory, string[] arguments, IReadOnlyDictionary<string, string>? environment)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -106,24 +127,27 @@ internal sealed class DotnetCli(string root)
         start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         start.Environment["DOTNET_ENVIRONMENT"] = "Production";
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
-        foreach (var key in start.Environment.Keys.Where(key =>
-            key.StartsWith("OTEL_", StringComparison.OrdinalIgnoreCase) ||
-            key.StartsWith("OpenTelemetry__", StringComparison.OrdinalIgnoreCase)).ToArray())
+        // 隔离开发机的配置和实库凭据。只有指定的应用进程才接收本次测试的回环配置。
+        string[] isolated = ["OTEL_", "OpenTelemetry__", "OpenApi__", "Serilog__", "Cache__", "Hangfire__",
+            "QingTuiClient__", "Import__", "Orders__", "ConnectionStrings__", "DbConnection__", "EventBus__",
+            "EventBusDemo__", "ZSTACK_TEST_RABBITMQ_", "SQLCONNSTR_", "SQLAZURECONNSTR_", "CUSTOMCONNSTR_",
+            "MYSQLCONNSTR_", "POSTGRESQLCONNSTR_", "ORACLECONNSTR_"];
+        foreach (var key in start.Environment.Keys.ToArray())
         {
-            start.Environment.Remove(key);
+            var name = key.StartsWith("DOTNET_", StringComparison.OrdinalIgnoreCase) ? key["DOTNET_".Length..]
+                : key.StartsWith("ASPNETCORE_", StringComparison.OrdinalIgnoreCase) ? key["ASPNETCORE_".Length..] : key;
+            name = name.Replace(":", "__", StringComparison.Ordinal);
+            if (isolated.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+            {
+                start.Environment.Remove(key);
+            }
         }
-        start.Environment.Remove("Import__BatchSize");
-        start.Environment.Remove("Orders__DefaultStatus");
-        start.Environment.Remove("ConnectionStrings__Jobs");
-        start.Environment.Remove("ConnectionStrings__Cache");
-        foreach (var key in start.Environment.Keys.Where(key =>
-            key.StartsWith("OpenApi__", StringComparison.OrdinalIgnoreCase) ||
-            key.StartsWith("Serilog__", StringComparison.OrdinalIgnoreCase) ||
-            key.StartsWith("Cache__", StringComparison.OrdinalIgnoreCase) ||
-            key.StartsWith("Hangfire__", StringComparison.OrdinalIgnoreCase) ||
-            key.StartsWith("QingTuiClient__", StringComparison.OrdinalIgnoreCase)).ToArray())
+        if (environment is not null)
         {
-            start.Environment.Remove(key);
+            foreach (var (key, value) in environment)
+            {
+                start.Environment[key] = value;
+            }
         }
         return Process.Start(start) ?? throw new InvalidOperationException("无法启动 dotnet。");
     }

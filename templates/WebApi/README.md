@@ -10,6 +10,10 @@
 
 进入生成目录，运行 `dotnet test` 后执行 `dotnet run --project src -- --urls http://127.0.0.1:5080`。可访问 `/api/health` 和 `/api/orders/1`。测试使用本机动态端口，无需外部服务。
 
+使用 `--sqlsugar` 启用 SQLite 内存库，或通过 `--sqlsugar-provider` 选择 `sqlite`、`postgresql`、`mysql`、`sqlserver`、`oracle`、`kingbase`。服务端驱动需配置 `ConnectionStrings__Orders`。详见生成的 `SQLSUGAR.md`。
+
+添加 `--eventbus` 启用 RabbitMQ 发布端和消费者，详见生成的 `EVENTBUS.md`。开发环境可通过 `GET /api/examples/sqlsugar` 做只读查询，通过 `POST /api/examples/eventbus` 发布演示订单。两个选项可以独立启用。
+
 使用 `--cache memory` 或 `--cache redis` 添加 `GET /api/examples/cache`。Redis 需配置 `Cache__Prefix` 和 `ConnectionStrings__Cache`，详见生成的 `CACHE.md`。
 
 添加 `--qingtui` 可引用 `ZStack.QingTui`。提供 `QingTuiClient` 配置后才注册客户端。可复用 `--cache memory`，组合 `--cache redis` 时还需提供 `QingTuiCache__Key` 才能启用轻推。生成后参阅 `QINGTUI.md`。
