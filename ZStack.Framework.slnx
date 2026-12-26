@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/ZStack.Hangfire/ZStack.Hangfire.csproj" />
+    <Project Path="src/ZStack.Hangfire.AspNetCore/ZStack.Hangfire.AspNetCore.csproj" />
     <Project Path="src/ZStack.Messaging.EasyNetQ/ZStack.Messaging.EasyNetQ.csproj" />
     <Project Path="src/ZStack.Ids/ZStack.Ids.csproj" />
     <Project Path="src/ZStack.Ids.Redis/ZStack.Ids.Redis.csproj" />
@@ -11,6 +13,9 @@
     <Project Path="tools/ZStack.Database.Deploy/ZStack.Database.Deploy.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ZStack.Hangfire.Tests/ZStack.Hangfire.Tests.csproj" />
+    <Project Path="tests/ZStack.Hangfire.AspNetCore.Tests/ZStack.Hangfire.AspNetCore.Tests.csproj" />
+    <Project Path="tests/ZStack.Hangfire.IntegrationTests/ZStack.Hangfire.IntegrationTests.csproj" />
     <Project Path="tests/ZStack.Messaging.EasyNetQ.Tests/ZStack.Messaging.EasyNetQ.Tests.csproj" />
     <Project Path="tests/ZStack.Ids.Tests/ZStack.Ids.Tests.csproj" />
     <Project Path="tests/ZStack.SqlSugar.IntegrationTests/ZStack.SqlSugar.IntegrationTests.csproj" />
@@ -27,6 +32,7 @@
     <Project Path="templates/WebApi/ZStack.Framework.Templates.WebApi.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/HangfireDemo/HangfireDemo.csproj" />
     <Project Path="samples/EventBusDemo/EventBusDemo.csproj" />
     <Project Path="samples/DatabaseDeployment/Models/DeploymentModels.csproj" />
     <Project Path="samples/SqlSugarDemo/SqlSugarDemo.csproj" />

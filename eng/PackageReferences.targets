@@ -7,6 +7,8 @@
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Ids'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Ids.Redis'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Messaging.EasyNetQ'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.AspNetCore'))" />
     <ProjectReference Remove="@(_Library)" />
     <PackageVersion Include="@(_Library->'%(Filename)')" Version="[$(Version)]" />
     <PackageReference Include="@(_Library->'%(Filename)')" />

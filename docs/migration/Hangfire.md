@@ -1,0 +1,29 @@
+# 从旧版 Hangfire 集成迁移
+
+## 对照旧入口
+
+| 旧版 | 新版 |
+|---|---|
+| `ZStack.AspNetCore.Hangfire`、`AddZStackHangire` | 安装 [ZStack.Hangfire](../../src/ZStack.Hangfire/README.md)。显式注册存储与客户端，执行节点另调用 `AddZStackHangfireServer()` |
+| `RegisterHangireJobs` 遍历 `IHangfireJob` 实例 | `AddZStackRecurringJob<T>(jobId, cron, timeZone, queue)`。登记端配置元数据，执行端按作用域解析具体类型 |
+| `HangfireJobBase<T>`、全局 `App`、`PerformingContext?` | 用构造函数注入业务服务和 `ILogger<T>`。实现 `IHangfireJob.RunAsync(PerformContext, CancellationToken)` |
+| `RecurringJob`、`BackgroundJob` 静态入口 | 注入 `IRecurringJobManager`、`IBackgroundJobClient`。需要触发并返回任务 ID 时使用 `IRecurringJobManagerV2.TriggerJob` |
+| MemoryStorage、Redis、PostgreSql 包 | 应用在三种存储中选择一种，直接构造原生存储。[可运行示例](../../samples/HangfireDemo/Program.cs)使用 `Hangfire.InMemory` |
+| 可选管理界面 | Web 应用引用 [ZStack.Hangfire.AspNetCore](../../src/ZStack.Hangfire.AspNetCore/README.md)，指定授权策略后映射。默认为只读 |
+
+## 迁移配置
+
+保留 `Hangfire:Server` 的线程数、队列、名称、心跳和超时设置。新增 `RetryAttempts` 与 `RetryDelaysInSeconds`。对照[配置样例](../../samples/HangfireDemo/appsettings.json)和 [Schema](../../schemas/hangfire.schema.json)检查字段，未知字段会在启动校验时被拒绝。
+
+将旧 `Hangfire:ConnectionString` 移到应用的机密配置，按选用的存储传给工厂。将 `MemoryStorage`、`Redis`、`PostgreSql` 专属字段移出 `Hangfire`，在工厂内映射到原生选项。逐项核对 Redis DB、前缀、不可见时间、PostgreSQL Schema 和初始化权限。旧 `Console` 配置、控制台进度条和全局过滤器不会自动启用，应用可使用结构化日志记录任务 ID、进度与失败。
+
+心跳示例保留 `zstack-template-heartbeat` 和 `*/5 * * * *`。旧基类默认使用机器本地时区，新版要求显式提供时区。示例选用 `Asia/Hong_Kong`，迁移时替换为原执行节点实际使用的时区，并在目标系统核对下一次执行时间。
+
+## 切换与回退
+
+1. 记录各个 JobId、Cron、时区、队列、下次执行时间、消费节点、存储版本和待执行数量。保留存储快照，在隔离副本测试旧任务的反序列化。版本、类型名、程序集名和方法签名都可能影响结果。
+2. 如果旧任务不能由新 Worker 读取，保持旧执行器排空旧队列，或先交付兼容旧签名的过渡实现。不要让新执行器抢占未知任务。确认旧的重试任务、延迟任务和业务幂等策略。
+3. 将周期登记权移交给唯一版本。新登记会更新相同 ID 的记录，未在代码中登记的旧记录仍可能被调度。多个定义逐条写入，启动失败时逐条核对已生效的变更。
+4. 在独立队列验证新任务的实际处理、重试和停机取消，检查授权访问和失败记录，再扩大流量。回退时先停新登记和新投递，核对在途任务，恢复旧定义与执行器。对已完成的业务副作用单独核对和补偿。
+
+[存储联调测试](../../tests/ZStack.Hangfire.IntegrationTests/StorageTests.cs)验证新代码在两个宿主间重新打开同一存储。旧生产任务、Redis 集群故障、数据库升级和业务回退演练仍需使用目标环境的副本验证。

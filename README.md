@@ -7,11 +7,13 @@
 | [ZStack.Configuration](src/ZStack.Configuration/README.md) | `builder.AddZStackDirectoryDefaults()` | 按环境合并 JSON 和 INI，补齐宿主缺少的配置键 |
 | [ZStack.AspNetCore](src/ZStack.AspNetCore/README.md) | `services.AddZStackProblemDetails()` | 处理未捕获异常和 MVC 模型验证失败，保留应用返回的状态码与正文 |
 | [ZStack.SqlSugar](src/ZStack.SqlSugar/README.md) | `services.AddZStackSqlSugar(section)` | 默认库和命名库、仓储、事务、分页、实体审计和慢 SQL 诊断 |
+| [ZStack.Hangfire](src/ZStack.Hangfire/README.md) | `services.AddZStackHangfire(factory, section)` | 立即、延迟和周期任务，按需启用执行服务器 |
+| [ZStack.Hangfire.AspNetCore](src/ZStack.Hangfire.AspNetCore/README.md) | `app.MapZStackHangfireDashboard(policy)` | 按应用授权策略映射管理界面，默认只读 |
 | [ZStack.Messaging.EasyNetQ](src/ZStack.Messaging.EasyNetQ/README.md) | `services.AddZStackEasyNetQ(section)` | RabbitMQ 消息发布、显式订阅、作用域消费、重试和错误队列 |
 | [ZStack.Ids](src/ZStack.Ids/README.md) | `services.AddZStackIds(workerId: 17)` | 独立雪花 ID 生成器，节点编号由部署方独占分配 |
 | [ZStack.Ids.Redis](src/ZStack.Ids.Redis/README.md) | `services.AddZStackRedisIds(o => o.KeyPrefix = "orders:dev")` | 由宿主提供 Redis 连接，按租约分配并续期 WorkerId |
 
-Redis 适配包依赖 `ZStack.Ids`，其余五个包可独立使用。仅引用包不会注册服务、映射端点或加载配置。`0.0.0-local` 仅供本地验证。
+发号的 Redis 适配包依赖 `ZStack.Ids`，Dashboard 依赖 `ZStack.Hangfire`，其余六个包可独立使用。仅引用包不会注册服务、映射端点或加载配置。`0.0.0-local` 仅供本地验证。
 
 ## 项目模板
 
@@ -37,9 +39,9 @@ dotnet build ZStack.Framework.slnx -c Release --no-restore
 dotnet test ZStack.Framework.slnx -c Release --no-build
 ```
 
-使用 PowerShell 7 运行与 CI 相同的检查。脚本先构建并打包，核对各目标的 DLL、PDB 和包说明。随后在独立缓存中还原本次生成的包，比较文件哈希，核对各示例、运行库与测试项目的包依赖，并发布和运行 SQLite 示例。只有显式引用 Redis 适配包的项目才会引入 Redis 客户端。最后针对这些包逐项目、逐目标运行测试，任一组未执行用例即报错。
+使用 PowerShell 7 运行与 CI 相同的检查。脚本先构建并打包，核对各目标的 DLL、PDB 和包说明。随后在独立缓存中还原本次生成的包，比较文件哈希，核对各示例、运行库与测试项目的包依赖，并发布和运行 SQLite 与 Hangfire 心跳示例。只有使用 Redis 适配的项目才会引入 Redis 客户端。最后针对这些包逐项目、逐目标运行测试，任一组未执行用例即报错。
 
-模板测试会在临时目录安装本次打出的模板，在两个目标框架上生成控制台、最小 Web 和带目录配置的 Web 项目。测试覆盖还原、运行、发布和从其他工作目录启动。测试报告位于 `artifacts/results`。部署验证在隔离目录安装本次打包的工具，试跑主库升级、种子更新、重复执行、租户分表、实体建表、增量加列和强类型种子。验证通过后，六个运行库、符号包、两个模板包和部署工具包写入 `artifacts/packages`。脚本不会发布包。
+模板测试会在临时目录安装本次打出的模板，在两个目标框架上生成控制台、最小 Web 和带目录配置的 Web 项目。测试覆盖还原、运行、发布和从其他工作目录启动。测试报告位于 `artifacts/results`。部署验证在隔离目录安装本次打包的工具，试跑主库升级、种子更新、重复执行、租户分表、实体建表、增量加列和强类型种子。验证通过后，八个运行库、符号包、两个模板包和部署工具包写入 `artifacts/packages`。脚本不会发布包。
 
 ```powershell
 pwsh -NoProfile -File ./eng/verify.ps1
@@ -70,6 +72,25 @@ dotnet run --project samples/WebApi -f net10.0 -- --urls http://127.0.0.1:5080
 | `/api/orders/2` | 404，保留控制器的 NotFound 语义 |
 
 启用异常处理需要同时注册服务和调用 `app.UseExceptionHandler()`。认证、授权、OpenAPI、缓存、日志后端等由宿主选择。测试中的模拟身份仅存在于测试项目中。
+
+## Hangfire 示例与联调
+
+[HangfireDemo](samples/HangfireDemo/Program.cs) 使用内存存储登记五分钟心跳，立即触发一次并检查该任务的最终状态。运行后应看到 `HangfireDemo | zstack-template-heartbeat */5 * * * * | Succeeded`。
+
+```powershell
+dotnet run --project samples/HangfireDemo -c Release -f net10.0
+dotnet test tests/ZStack.Hangfire.Tests -c Release
+dotnet test tests/ZStack.Hangfire.AspNetCore.Tests -c Release
+```
+
+[跨宿主测试](tests/ZStack.Hangfire.IntegrationTests/StorageTests.cs)只连接回环地址上的专用临时实例。按需设置以下环境变量，然后运行 `dotnet test tests/ZStack.Hangfire.IntegrationTests -c Release` 或 `pwsh -NoProfile -File ./eng/verify.ps1`。省略端口时仅验证输入限制。
+
+| 存储 | 需要提供 | 隔离与写入范围 |
+|---|---|---|
+| Redis | `ZSTACK_TEST_HANGFIRE_REDIS_PORT` | 独立无密码测试实例，DB 13，随机键前缀 |
+| PostgreSQL | `ZSTACK_TEST_HANGFIRE_POSTGRES_PORT`，另通过机密配置提供 `ZSTACK_TEST_HANGFIRE_POSTGRES_PASSWORD` | 库名和用户名都为 `zstack_test_hangfire`，用户须有创建 Schema 的权限，每次创建随机 Schema 和任务表 |
+
+测试会写入任务、执行状态和周期定义。使用可弃用的专用实例，脚本不会清空 Redis 或删除数据库。业务接入见[配置说明](src/ZStack.Hangfire/README.md)、[Dashboard 授权](src/ZStack.Hangfire.AspNetCore/README.md)和[迁移指南](docs/migration/Hangfire.md)。
 
 ## EventBus 示例与联调
 
