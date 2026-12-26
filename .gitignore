@@ -1,0 +1,14 @@
+**/bin/
+**/obj/
+**/TestResults/
+artifacts/
+.vs/
+.idea/
+*.user
+*.suo
+*.nupkg
+*.snupkg
+*.trx
+.env
+.env.*
+.DS_Store

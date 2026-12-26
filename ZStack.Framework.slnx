@@ -1,0 +1,22 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ZStack.AspNetCore/ZStack.AspNetCore.csproj" />
+    <Project Path="src/ZStack.Configuration/ZStack.Configuration.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ZStack.AspNetCore.Tests/ZStack.AspNetCore.Tests.csproj" />
+    <Project Path="tests/ZStack.Configuration.Tests/ZStack.Configuration.Tests.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Console/Console.csproj" />
+    <Project Path="samples/WebApi/WebApi.csproj" />
+  </Folder>
+  <Folder Name="/Build/">
+    <File Path="global.json" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="eng/verify.ps1" />
+    <File Path="eng/PackageReferences.targets" />
+    <File Path="README.md" />
+  </Folder>
+</Solution>

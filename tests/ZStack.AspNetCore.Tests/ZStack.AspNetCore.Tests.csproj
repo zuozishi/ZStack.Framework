@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/ZStack.AspNetCore/ZStack.AspNetCore.csproj" />
+    <ProjectReference Include="../../src/ZStack.Configuration/ZStack.Configuration.csproj" />
+  </ItemGroup>
+</Project>

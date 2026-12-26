@@ -1,0 +1,64 @@
+# ZStack.Framework
+
+面向 .NET 10 和 .NET 11 的独立扩展。当前为重写的第一阶段，提供两个可单独引用的运行库、两个示例及自动化测试。应用负责构建宿主、启用所需功能和安排中间件顺序。
+
+| 运行库 | 入口 | 功能 |
+|---|---|---|
+| [ZStack.Configuration](src/ZStack.Configuration/README.md) | `builder.AddZStackDirectoryDefaults()` | 按环境合并 JSON 和 INI，补齐宿主缺少的配置键 |
+| [ZStack.AspNetCore](src/ZStack.AspNetCore/README.md) | `services.AddZStackProblemDetails()` | 处理未捕获异常和 MVC 模型验证失败，保留应用返回的状态码与正文 |
+
+两个包互不依赖。仅引用包不会注册服务、映射端点或加载配置。`0.0.0-local` 仅供本地验证。
+
+## 开始使用
+
+在仓库根目录使用 [global.json](global.json) 指定范围内的 .NET 11 SDK。双目标测试需要安装 .NET 和 ASP.NET Core 10、11 运行时。
+
+```powershell
+dotnet restore ZStack.Framework.slnx
+dotnet build ZStack.Framework.slnx -c Release --no-restore
+dotnet test ZStack.Framework.slnx -c Release --no-build
+```
+
+使用 PowerShell 7 运行与 CI 相同的检查。脚本先构建并打包，核对各目标的 DLL、PDB 和包说明。随后在独立缓存中还原本次生成的包，比较文件哈希，验证两个示例分别引用单个包、Web 测试组合引用两个包。最后针对这些包逐项目、逐目标运行测试，任一组未执行用例即报错。
+
+测试报告位于 `artifacts/results`，主包与符号包位于 `artifacts/packages`。脚本不会发布包。
+
+```powershell
+pwsh -NoProfile -File ./eng/verify.ps1
+```
+
+## 控制台示例
+
+[Console](samples/Console/Program.cs) 将发布目录作为内容根目录，从 [import.json](samples/Console/Configuration/defaults/import.json) 读取批量大小。默认值为 100，命令行可覆盖。合法范围是 1 到 1000，超出范围时启动校验失败，退出码为 1。
+
+```powershell
+dotnet run --project samples/Console -f net10.0
+dotnet run --project samples/Console -f net11.0 -- --Import:BatchSize=250
+```
+
+## Web API 示例
+
+[WebApi](samples/WebApi/Program.cs) 仅引用 Web 包。运行示例后，在本机访问下列 GET 路径。
+
+```powershell
+dotnet run --project samples/WebApi -f net10.0 -- --urls http://127.0.0.1:5080
+```
+
+| 路径 | 预期结果 |
+|---|---|
+| `/api/health` | 200，`{"status":"ok"}` |
+| `/api/orders/1` | 200，直接返回订单对象 |
+| `/api/orders/0` | 400，Problem Details 的 `code` 为 `validation_failed` |
+| `/api/orders/2` | 404，保留控制器的 NotFound 语义 |
+
+启用异常处理需要同时注册服务和调用 `app.UseExceptionHandler()`。认证、授权、OpenAPI、缓存、日志后端等由宿主选择。测试中的模拟身份仅存在于测试项目中。
+
+## 设计和迁移
+
+- [新一代架构设计方案](docs/architecture/新一代架构设计方案.md) 说明模块依赖、配置优先级和 HTTP 行为。
+- [模块边界与迁移](docs/architecture/模块边界与迁移.md) 记录旧包去向、调用替换和回退条件。
+- [原型验证与验收](docs/architecture/原型验证与验收.md) 列出各阶段验收要求。[旧版架构复盘](docs/review/架构复盘.md) 基于 `net10` 分支的 `9a794de`。
+
+当前未提供新版 `dotnet new` 模板或第三方集成。旧版依赖 `Inject()`、`UseZStackInject()` 或全局 `App` 的应用需要按迁移文档调整入口。
+
+[MIT License](LICENSE) · [中文译文](LICENSE.zh)

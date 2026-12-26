@@ -1,0 +1,10 @@
+<Project>
+  <!-- 只有 eng/verify.ps1 的第二次构建使用此文件，不影响日常项目引用。 -->
+  <ItemGroup>
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Configuration'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore'))" />
+    <ProjectReference Remove="@(_Library)" />
+    <PackageVersion Include="@(_Library->'%(Filename)')" Version="[$(Version)]" />
+    <PackageReference Include="@(_Library->'%(Filename)')" />
+  </ItemGroup>
+</Project>

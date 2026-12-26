@@ -1,0 +1,112 @@
+#Requires -Version 7.0
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+function Invoke-ZStackDotnet {
+    & dotnet @args
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet $($args[0]) 失败，退出码 $LASTEXITCODE"
+    }
+}
+
+function Test-ZStackPackageContents($folder, $library, $version, $targets) {
+    foreach ($extension in 'nupkg', 'snupkg') {
+        $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $folder "$library.$version.$extension"))
+        try {
+            $suffix = if ($extension -eq 'nupkg') { 'dll' } else { 'pdb' }
+            if ($extension -eq 'nupkg' -and !$archive.GetEntry('README.md')) {
+                throw "$library 缺少 README.md"
+            }
+            foreach ($target in $targets) {
+                $entry = "lib/$target/$library.$suffix"
+                if (!$archive.GetEntry($entry)) { throw "$library.$extension 缺少 $entry" }
+            }
+        }
+        finally {
+            $archive.Dispose()
+        }
+    }
+}
+
+function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
+    $assets = Get-Content -LiteralPath (Join-Path $folder "obj/$name/project.assets.json") -Raw |
+        ConvertFrom-Json -AsHashtable
+    foreach ($target in $targets) {
+        $dependencies = $assets.targets[$target]
+        foreach ($library in $expected) {
+            if ($dependencies["$library/$version"].type -ne 'package') {
+                throw "$name ($target) 未通过包引用 $library $version"
+            }
+        }
+        $extra = $dependencies.Keys | Where-Object {
+            $_ -notmatch '^(Microsoft|System|xunit)\.' -and ($_ -split '/')[0] -notin $expected
+        }
+        if ($extra) { throw "$name ($target) 引入了额外依赖 $extra" }
+        $frameworks = $assets.project.frameworks[$target].frameworkReferences.Keys
+        if ('ZStack.AspNetCore' -notin $expected -and 'Microsoft.AspNetCore.App' -in $frameworks) {
+            throw "$name ($target) 不应依赖 Web 运行时"
+        }
+    }
+}
+
+Push-Location (Split-Path -Parent $PSScriptRoot)
+try {
+    $solution = 'ZStack.Framework.slnx'
+    $projects = ([xml](Get-Content -Raw $solution)).SelectNodes('/Solution/Folder/Project').Path
+    $tests = @($projects | Where-Object { $_ -like 'tests/*.csproj' })
+    if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
+    $libraries = @('ZStack.Configuration', 'ZStack.AspNetCore')
+    $props = [xml](Get-Content -Raw 'Directory.Build.props')
+    $targets = $props.Project.PropertyGroup.TargetFrameworks.Split(';')
+    $version = $props.Project.PropertyGroup.Version
+    $run = [guid]::NewGuid().ToString('N')
+    $results = Join-Path $PWD "artifacts/results/$run"
+    $packages = Join-Path $PWD 'artifacts/packages'
+
+    Invoke-ZStackDotnet restore $solution
+    Invoke-ZStackDotnet build $solution -c Release --no-restore
+    foreach ($library in $libraries) {
+        Invoke-ZStackDotnet pack "src/$library/$library.csproj" -c Release --no-build --no-restore -o $packages
+        Test-ZStackPackageContents $packages $library $version $targets
+    }
+
+    # 复用首次还原的外部依赖。本次的 ZStack 包必须进入独立缓存，并与刚生成的文件一致。
+    $build = Join-Path $PWD "artifacts/consumers/$run"
+    $cache = Join-Path $build 'cache'
+    $restore = Get-Content -Raw 'src/ZStack.Configuration/obj/project.assets.json' | ConvertFrom-Json -AsHashtable
+    $fallback = $restore.project.restore.packagesPath
+    $references = Join-Path $PSScriptRoot 'PackageReferences.targets'
+    $consumer = @("-p:DirectoryBuildTargetsPath=$references", "-p:ArtifactsPath=$build")
+    Invoke-ZStackDotnet restore $solution @consumer --source $packages --packages $cache `
+        "-p:RestoreFallbackFolders=$fallback"
+    foreach ($library in $libraries) {
+        $file = "$library.$version.nupkg"
+        $restored = Join-Path $cache "$library/$version/$file".ToLowerInvariant()
+        $packed = Join-Path $packages $file
+        if ((Get-FileHash $restored).Hash -ne (Get-FileHash $packed).Hash) {
+            throw "$library 的还原结果与本次打包不一致。"
+        }
+    }
+    Test-ZStackConsumer $build 'Console' $version $targets @('ZStack.Configuration')
+    Test-ZStackConsumer $build 'WebApi' $version $targets @('ZStack.AspNetCore')
+    Test-ZStackConsumer $build 'ZStack.Configuration.Tests' $version $targets @('ZStack.Configuration')
+    Test-ZStackConsumer $build 'ZStack.AspNetCore.Tests' $version $targets $libraries
+    Invoke-ZStackDotnet build $solution @consumer -c Release --no-restore
+
+    foreach ($project in $tests) {
+        foreach ($target in $targets) {
+            $name = [IO.Path]::GetFileNameWithoutExtension($project)
+            $file = "$name.$target.trx"
+            Invoke-ZStackDotnet test $project @consumer -c Release -f $target --no-build --no-restore `
+                --results-directory $results --logger "trx;LogFileName=$file"
+            $report = [xml](Get-Content -LiteralPath (Join-Path $results $file) -Raw)
+            if ([int]$report.TestRun.ResultSummary.Counters.executed -lt 1) {
+                throw "$name ($target) 没有执行任何测试。"
+            }
+        }
+    }
+    Write-Host "已验证 $($tests.Count) 个测试项目和 $($libraries.Count) 个库，包目录为 $packages"
+}
+finally {
+    Pop-Location
+}
