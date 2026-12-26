@@ -53,7 +53,7 @@ using OpenTelemetry.Trace;
 using ZStack.OpenTelemetry;
 using ZStack.OpenTelemetry.AspNetCore;
 #endif
-#if ((DirectoryConfiguration || EnableYaml || EnableOptions))
+#if (EnableDirectory)
 using ZStack.Configuration;
 #endif
 #if (EnableQingTui)
@@ -145,7 +145,7 @@ app.MapGet("/api/examples/telemetry", () =>
 });
 #endif
 await app.RunAsync();
-#if (EnableSqlSugar)
+#if (EnableSqlSugar || EnableSnowflake)
 return 0;
 #endif
 
@@ -160,7 +160,7 @@ public static class OrdersApplication
             ContentRootPath = AppContext.BaseDirectory
         });
 
-#if ((DirectoryConfiguration || EnableYaml || EnableOptions))
+#if (EnableDirectory)
 #if (EnableYaml)
         builder.AddZStackDirectoryDefaultsWithYaml();
 #else
@@ -281,13 +281,3 @@ public static class OrdersApplication
         return app;
     }
 }
-#if ((DirectoryConfiguration || EnableYaml || EnableOptions))
-
-public sealed class OrderOptions
-{
-#if (EnableOptions)
-    [System.ComponentModel.DataAnnotations.Required]
-#endif
-    public string DefaultStatus { get; set; } = string.Empty;
-}
-#endif

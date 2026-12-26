@@ -6,6 +6,36 @@ namespace ZStack.TemplateTests;
 public sealed partial class TemplateTests
 {
     [Theory]
+    [InlineData("--json", "ZStack.Serialization.Json")]
+    [InlineData("--options", "ZStack.Options")]
+    [InlineData("--yaml", "ZStack.Configuration.Yaml")]
+    [InlineData("--query-cache", "ZStack.SqlSugar.Caching")]
+    [InlineData("--snowflake", "ZStack.Ids")]
+    public async Task SingleFeature(string option, string library)
+    {
+        foreach (var web in new[] { false, true })
+        {
+            var name = (web ? "Api" : "Job") + option.Replace("-", "");
+            var root = await packages.GenerateAsync(web ? "zstack-webapi" : "zstack-console", name, false, option);
+            var src = web ? Path.Combine(root, "src") : root;
+            var project = await File.ReadAllTextAsync(Path.Combine(src, name + ".csproj"), Token);
+            var expected = web && option == "--json" ? "ZStack.AspNetCore.Json" : library;
+            foreach (var package in new[] { "ZStack.Serialization.Json", "ZStack.AspNetCore.Json",
+                "ZStack.Options", "ZStack.Configuration.Yaml", "ZStack.SqlSugar.Caching", "ZStack.Ids" })
+            {
+                Assert.Equal(package == expected, project.Contains($"Include=\"{package}\"", StringComparison.Ordinal));
+            }
+            await packages.Dotnet.RunAsync(root, "build", "-c", "Release", "--no-restore", "-warnaserror");
+            if (option == "--snowflake")
+            {
+                var app = Path.Combine(src, "bin", "Release", TemplatePackages.Framework, name + ".dll");
+                await packages.Dotnet.RunAsync(root, 1, app);
+                await packages.Dotnet.RunAsync(root, 1, app, "--Ids:WorkerId=1024");
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task CombinedFeatures(bool web)

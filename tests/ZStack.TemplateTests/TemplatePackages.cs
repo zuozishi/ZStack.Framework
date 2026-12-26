@@ -93,6 +93,11 @@ public sealed class TemplatePackages : IAsyncLifetime
         Assert.Equal(sqlSugar, File.Exists(Path.Combine(source, "OrderDatabase.cs")));
         Assert.Equal(eventBus, File.Exists(Path.Combine(source, "OrderMessaging.cs")));
         var program = await File.ReadAllTextAsync(Path.Combine(source, "Program.cs"), TestContext.Current.CancellationToken);
+        foreach (var path in Directory.EnumerateFiles(output, "*.cs", SearchOption.AllDirectories))
+        {
+            Assert.DoesNotContain(File.ReadLines(path), line => line.TrimStart().StartsWith("#if", StringComparison.Ordinal)
+                || line.TrimStart().StartsWith("#endif", StringComparison.Ordinal));
+        }
         Assert.Equal(serilog ? 1 : 0, program.Split("AddZStackSerilog(").Length - 1);
         Assert.Equal(exceptions, program.Contains("AddZStackExceptions(", StringComparison.Ordinal));
         Assert.Equal(unify, program.Contains("AddZStackUnifyResult(", StringComparison.Ordinal));

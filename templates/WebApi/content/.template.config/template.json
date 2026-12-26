@@ -41,6 +41,10 @@
       "valueTransform": "identity",
       "replaces": "__PROJECT_NAME__"
     },
+    "EnableDirectory": {
+      "type": "computed",
+      "value": "(DirectoryConfiguration || EnableYaml || EnableOptions)"
+    },
     "DirectoryConfiguration": {
       "type": "parameter",
       "datatype": "bool",
@@ -297,7 +301,7 @@
           ]
         },
         {
-          "condition": "(!(DirectoryConfiguration || EnableYaml || EnableOptions))",
+          "condition": "(!EnableDirectory)",
           "exclude": [
             "src/Configuration/**"
           ]

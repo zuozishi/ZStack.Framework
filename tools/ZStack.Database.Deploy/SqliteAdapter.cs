@@ -115,17 +115,36 @@ internal sealed class SqliteAdapter(string path) : IDatabaseAdapter
                 }
 
                 token.ThrowIfCancellationRequested();
-                File.Move(temp, file, overwrite: false);
+                RetrySharingViolation(() => File.Move(temp, file, overwrite: false), token);
                 return report;
             }
             finally
             {
-                File.Delete(temp);
+                RetrySharingViolation(() => File.Delete(temp), CancellationToken.None);
             }
         }
         finally
         {
             mutex.ReleaseMutex();
+        }
+    }
+
+    // 外部读取者可能在关闭 SQLite 后短暂占用文件。只重试文件操作，不重放迁移。
+    internal static void RetrySharingViolation(Action operation, CancellationToken token)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                operation();
+                return;
+            }
+            catch (IOException error) when (OperatingSystem.IsWindows() && attempt < 6 &&
+                (error.HResult & 0xffff) is 32 or 33)
+            {
+                Thread.Sleep(15 << attempt);
+            }
         }
     }
 

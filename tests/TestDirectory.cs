@@ -13,5 +13,20 @@ internal sealed class TestDirectory : IDisposable
         File.WriteAllText(path, content);
     }
 
-    public void Dispose() => _directory.Delete(recursive: true);
+    public void Dispose()
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                _directory.Delete(recursive: true);
+                return;
+            }
+            catch (IOException error) when (OperatingSystem.IsWindows() && attempt < 6 &&
+                (error.HResult & 0xffff) is 32 or 33)
+            {
+                Thread.Sleep(15 << attempt);
+            }
+        }
+    }
 }

@@ -6,7 +6,7 @@ using ZStack.Exceptions;
 #if (EnableUnifyResult)
 using ZStack.AspNetCore.UnifyResult;
 #endif
-#if ((DirectoryConfiguration || EnableYaml || EnableOptions))
+#if (EnableDirectory)
 using Microsoft.Extensions.Options;
 #endif
 
@@ -17,7 +17,7 @@ namespace ZStackWebApi.Controllers;
 [UnifyResult]
 #endif
 [Route("api/orders")]
-#if ((DirectoryConfiguration || EnableYaml || EnableOptions))
+#if (EnableDirectory)
 public sealed class OrdersController(IOptions<OrderOptions> options) : ControllerBase
 #else
 public sealed class OrdersController : ControllerBase
@@ -41,7 +41,7 @@ public sealed class OrdersController : ControllerBase
 #endif
         }
 
-#if ((DirectoryConfiguration || EnableYaml || EnableOptions))
+#if (EnableDirectory)
         return new OrderResponse(id, options.Value.DefaultStatus);
 #else
         return new OrderResponse(id, "pending");

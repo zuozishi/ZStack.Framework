@@ -618,6 +618,23 @@ try {
         }
     }
 
+    # 离线模板使用独立工作区、CLI 和按目标命名的 TRX，可并行执行。实库仍串行。
+    $parallelTemplates = !$rabbit -and !$cacheLive
+    if ($parallelTemplates) {
+        $templateTest = $tests | Where-Object { $_ -like '*/ZStack.TemplateTests.csproj' }
+        $codes = $targets | ForEach-Object -Parallel {
+            $properties = $using:consumer
+            $target = $_
+            & dotnet test $using:templateTest @properties -c Release -f $target --no-build --no-restore `
+                --environment "ZSTACK_TEMPLATE_FEED=$using:packages" `
+                --environment "ZSTACK_TEMPLATE_FALLBACK=$using:fallback" `
+                --environment "ZSTACK_TEMPLATE_RESULTS=$using:results" `
+                --results-directory $using:results --logger "trx;LogFileName=ZStack.TemplateTests.$target.trx" |
+                Out-Host
+            $LASTEXITCODE
+        } -ThrottleLimit 2
+        if (@($codes).Count -ne $targets.Count -or ($codes -ne 0)) { throw '模板测试失败。' }
+    }
     foreach ($project in $tests) {
         foreach ($target in $targets) {
             $name = [IO.Path]::GetFileNameWithoutExtension($project)
@@ -637,8 +654,10 @@ try {
                     '--environment', "ZSTACK_TEMPLATE_RESULTS=$results"
                 )
             }
-            Invoke-ZStackDotnet test $project @consumer @environment -c Release -f $target --no-build --no-restore `
-                --results-directory $results --logger "trx;LogFileName=$file"
+            if (!$parallelTemplates -or $name -ne 'ZStack.TemplateTests') {
+                Invoke-ZStackDotnet test $project @consumer @environment -c Release -f $target --no-build --no-restore `
+                    --results-directory $results --logger "trx;LogFileName=$file"
+            }
             $report = [xml](Get-Content -LiteralPath (Join-Path $results $file) -Raw)
             $counts = $report.TestRun.ResultSummary.Counters
             if ([int]$counts.executed -lt 1 -or [int]$counts.passed -ne [int]$counts.total) {
@@ -649,8 +668,9 @@ try {
                 if (@($cases -match 'PublishedSqlSugarTemplateReadsFromInMemorySqlite').Count -lt 2 -or
                     @($cases -match 'SqlSugarServerTemplatesRequireTheSelectedDriverAndAConnection').Count -lt 5 -or
                     @($cases -match 'CombinedAdapters').Count -lt 2 -or
-                    @($cases -match 'CombinedFeatures').Count -lt 2) {
-                    throw "$name ($target) 缺少 SqlSugar 驱动或双模板组合用例。"
+                    @($cases -match 'CombinedFeatures').Count -lt 2 -or
+                    @($cases -match 'SingleFeature').Count -lt 5) {
+                    throw "$name ($target) 缺少 SqlSugar 驱动、双模板单项或组合用例。"
                 }
                 foreach ($entry in 'EventBusConsole', 'EventBusWebApi') {
                     if (!($cases -match "$entry.*Offline") -or ($rabbit -and !($cases -match "$entry.*RabbitMqLive"))) {

@@ -14,7 +14,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 #endif
 using Microsoft.Extensions.DependencyInjection;
-#if ((DirectoryConfiguration || EnableYaml || EnableOptions))
+#if (EnableDirectory)
 using Microsoft.Extensions.Options;
 #endif
 using Xunit;
@@ -280,7 +280,7 @@ public sealed class OrdersApiTests : IAsyncLifetime
         }
     }
 
-#if ((DirectoryConfiguration || EnableYaml || EnableOptions))
+#if (EnableDirectory)
     [Fact]
     public async Task EmptyOrderStatusPreventsStartup()
     {
