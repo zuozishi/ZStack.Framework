@@ -1,6 +1,10 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -11,9 +15,12 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
@@ -21,13 +28,19 @@ jobs:
             11.0.x
       - name: 构建、打包并验证运行库、部署工具和生成的项目
         shell: pwsh
+        id: verify
         run: ./eng/verify.ps1
+      - name: 对比已验证包与固定提交的公开 API
+        shell: pwsh
+        env:
+          PACKAGES: ${{ steps.verify.outputs.packages }}
+        run: ./eng/check-api.ps1 -Packages $env:PACKAGES
       - name: 保存已验证的运行库、部署工具和模板包
         if: success() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
           name: zstack-packages
-          path: artifacts/packages/*nupkg
+          path: ${{ steps.verify.outputs.packages }}/*nupkg
           if-no-files-found: error
       - name: 保存测试报告
         if: always()

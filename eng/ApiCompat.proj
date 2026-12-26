@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks />
+    <TargetFramework>net11.0</TargetFramework>
+    <EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+  <Target Name="CheckApi" DependsOnTargets="CollectApiCompatInputs">
+    <Error Condition="!Exists('$(Baseline)') or !Exists('$(Candidate)')" Text="缺少 API 基线或候选包。" />
+    <Microsoft.DotNet.ApiCompat.Task.ValidatePackageTask
+        PackageTargetPath="$(Candidate)"
+        BaselinePackageTargetPath="$(Baseline)"
+        RuntimeGraph="$(RuntimeIdentifierGraphPath)"
+        RoslynAssembliesPath="$(RoslynAssembliesPath)"
+        EnableRuleCannotChangeParameterName="true"
+        RunApiCompat="true" />
+  </Target>
+</Project>

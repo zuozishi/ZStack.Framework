@@ -1,0 +1,62 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: nuget
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: zstack-packages
+          path: packages
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: 核对版本和符号包
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $packages = @(Get-ChildItem packages -File -Filter '*.nupkg')
+          if (!$packages.Count) { throw '缺少发布包。' }
+          foreach ($package in Get-ChildItem packages -File) {
+            if ($package.Name -cnotmatch ("\." + [regex]::Escape($version) + "\.s?nupkg$")) {
+              throw "发现其他版本或非包文件 $package"
+            }
+            if ($package.Extension -eq '.nupkg' -and $package.Name -notmatch '^ZStack\.(Database\.Deploy|Framework\.Templates\.)' -and
+                !(Test-Path ([IO.Path]::ChangeExtension($package.FullName, '.snupkg')))) {
+              throw "缺少符号包 $package"
+            }
+          }
+      - name: 获取短期 NuGet 发布凭据
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: 发布本次验收的包及配套符号
+        shell: bash
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$NUGET_API_KEY"
+          for package in packages/*.nupkg; do
+            dotnet nuget push "$package" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"
+          done

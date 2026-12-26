@@ -1,5 +1,7 @@
 # ZStack.Framework
 
+[从旧版迁移](docs/migration/README.md) · [模板参数](templates/README.md) · [API 检查与发布](eng/README.md)
+
 面向 .NET 10 和 .NET 11 的独立扩展、项目模板和数据库部署工具。应用负责构建宿主、启用所需功能和安排中间件顺序。
 
 | 运行库 | 入口 | 功能 |

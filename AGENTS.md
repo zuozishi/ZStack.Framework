@@ -4,6 +4,7 @@
 
 ## 结构
 
+- `src/ZStack.DependencyInjection` 只检查显式传入的程序集。新增注册策略应测试冲突、重复调用与异步作用域释放。
 - `src/ZStack.Configuration` 提供 JSON 和 INI 目录默认值。`src/ZStack.Configuration.Yaml` 按需扩展格式，沿用同一套目录、冲突和优先级规则。基础包不引入 YAML 解析器。
 - `src/ZStack.Options` 显式注册配置节和命名选项。保持原生 Options 生命周期，绑定和校验错误不得输出配置原值。
 - `src/ZStack.IO` 只在可信目录创建并清理自己持有的临时文件。`src/ZStack.Diagnostics` 通过 TimeProvider 计时，使用固定操作名，禁止记录参数、返回值和异常正文。用 [ReportDemo](samples/ReportDemo/Program.cs) 验证四个模块的组合行为。
@@ -31,7 +32,7 @@
 
 ## 开发和验证
 
-在根目录运行 `dotnet build ZStack.Framework.slnx -c Release` 和 `dotnet test ZStack.Framework.slnx -c Release --no-build`。完整检查使用 `pwsh -NoProfile -File ./eng/verify.ps1`。本地包在 `artifacts/packages`，验证不需要对外发布。使用 `eng/verify-runtime.ps1 -WithDeployment` 联调时，每个目标必须提供独立的主库和租户测试库。Redis 用例仅允许专用回环实例。参见 [实库验证](README.md#实库验证)。
+在根目录运行 `dotnet build ZStack.Framework.slnx -c Release` 和 `dotnet test ZStack.Framework.slnx -c Release --no-build`。完整检查依次运行 `pwsh -NoProfile -File ./eng/verify.ps1` 与 `pwsh -NoProfile -File ./eng/check-api.ps1`。版本、基线和标签规则见[发布说明](eng/README.md)。本地包在 `artifacts/packages`，验证不需要对外发布。使用 `eng/verify-runtime.ps1 -WithDeployment` 联调时，每个目标必须提供独立的主库和租户测试库。Redis 用例仅允许专用回环实例。参见 [实库验证](README.md#实库验证)。
 
 两个目标为 `net10.0` 和 `net11.0`。依赖版本在 `Directory.Packages.props` 维护。公开扩展位于所属包命名空间。新增行为应包含对应测试，并保持每个宿主和作用域独立。
 
