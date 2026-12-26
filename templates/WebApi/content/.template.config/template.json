@@ -83,6 +83,24 @@
       "defaultValue": "false",
       "defaultIfOptionWithoutValue": "true"
     },
+    "EnableOpenApi": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "启用 OpenAPI JSON，默认仅在 Development 开放。",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
+    "EnableScalar": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "同时启用 OpenAPI 和 Scalar 交互文档。",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
+    "UseOpenApi": {
+      "type": "computed",
+      "value": "(EnableOpenApi || EnableScalar)"
+    },
     "EnableSerilog": {
       "type": "parameter",
       "datatype": "bool",
@@ -162,6 +180,12 @@
   "sources": [
     {
       "modifiers": [
+        {
+          "condition": "(!UseOpenApi)",
+          "exclude": [
+            "OPENAPI.md"
+          ]
+        },
         {
           "condition": "(!UseSerilog)",
           "exclude": [

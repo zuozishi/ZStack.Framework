@@ -71,6 +71,9 @@ public sealed class TemplatePackages : IAsyncLifetime
         var hangfire = switches.Any(option => option.StartsWith("--hangfire", StringComparison.Ordinal));
         var serilog = switches.Contains("--serilog") || switches.Contains("--hangfire-serilog");
         Assert.Equal(serilog, File.Exists(Path.Combine(output, "SERILOG.md")));
+        var scalar = switches.Contains("--scalar");
+        var openApi = scalar || switches.Contains("--openapi");
+        Assert.Equal(openApi, File.Exists(Path.Combine(output, "OPENAPI.md")));
         var qingTui = switches.Contains("--qingtui");
         var cache = switches.Contains("--cache") && !switches.Contains("none");
         Assert.Equal(cache, File.Exists(Path.Combine(output, "CACHE.md")));
@@ -79,6 +82,9 @@ public sealed class TemplatePackages : IAsyncLifetime
         var source = template == "zstack-console" ? output : Path.Combine(output, "src");
         var program = await File.ReadAllTextAsync(Path.Combine(source, "Program.cs"), TestContext.Current.CancellationToken);
         Assert.Equal(serilog ? 1 : 0, program.Split("AddZStackSerilog(").Length - 1);
+        Assert.Equal(openApi, program.Contains("AddZStackOpenApi(", StringComparison.Ordinal));
+        Assert.Equal(openApi, program.Contains("MapZStackOpenApi(", StringComparison.Ordinal));
+        Assert.Equal(scalar, program.Contains("MapZStackScalar(", StringComparison.Ordinal));
         Assert.Equal(cache, program.Contains("IZStackCache", StringComparison.Ordinal));
         Assert.Equal(qingTui, program.Contains("AddZStackQingTui", StringComparison.Ordinal));
         var project = await File.ReadAllTextAsync(Path.Combine(source, name + ".csproj"), TestContext.Current.CancellationToken);
@@ -127,6 +133,11 @@ public sealed class TemplatePackages : IAsyncLifetime
         var packages = target.EnumerateObject().Where(p =>
             !p.Name.StartsWith("Microsoft.", StringComparison.Ordinal) &&
             !p.Name.StartsWith("System.", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(libraries.Contains("ZStack.AspNetCore.OpenApi"),
+            target.EnumerateObject().Any(p => p.Name.StartsWith("Microsoft.AspNetCore.OpenApi/", StringComparison.Ordinal)));
+        Assert.Equal(libraries.Contains("ZStack.AspNetCore.Scalar"),
+            packages.Any(p => p.Name.StartsWith("Scalar.AspNetCore/", StringComparison.Ordinal)));
+        packages = packages.Where(p => !p.Name.StartsWith("Scalar.AspNetCore/", StringComparison.Ordinal)).ToArray();
         var logging = libraries.Contains("ZStack.Logging.Serilog");
         foreach (var package in new[] { "Serilog", "Serilog.Extensions.Hosting", "Serilog.Sinks.File", "Serilog.Sinks.Console" })
         {

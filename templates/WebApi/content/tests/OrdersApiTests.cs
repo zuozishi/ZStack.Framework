@@ -27,10 +27,15 @@ public sealed class OrdersApiTests : IAsyncLifetime
 
     public OrdersApiTests()
     {
-#if (EnableQingTui)
+#if (UseOpenApi || EnableQingTui)
         var builder = OrdersApplication.CreateBuilder([
+#if (UseOpenApi)
+            "--environment=Development",
+#endif
+#if (EnableQingTui)
             "--QingTuiClient:Clients:0:AppId=offline-test",
-            "--QingTuiClient:Clients:0:Secret=test-only"
+            "--QingTuiClient:Clients:0:Secret=test-only",
+#endif
         ]);
 #else
         var builder = OrdersApplication.CreateBuilder([]);
@@ -109,6 +114,23 @@ public sealed class OrdersApiTests : IAsyncLifetime
     {
         var clients = _app.Services.GetRequiredService<IQingTuiClientService>();
         Assert.Equal("offline-test", clients.Get("offline-test").AppId);
+    }
+
+#endif
+#if (UseOpenApi)
+    [Fact]
+    public async Task DevelopmentDocumentsTheOrderEndpoint()
+    {
+        var document = await _client.GetFromJsonAsync<JsonElement>("/openapi/default.json", Token);
+        var paths = document.GetProperty("paths");
+        Assert.True(paths.TryGetProperty("/api/orders/{id}", out _));
+        using var page = await _client.GetAsync("/scalar/", Token);
+#if (EnableScalar)
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
+#else
+        Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
+#endif
     }
 
 #endif

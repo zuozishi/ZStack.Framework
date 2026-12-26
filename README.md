@@ -6,6 +6,9 @@
 |---|---|---|
 | [ZStack.Configuration](src/ZStack.Configuration/README.md) | `builder.AddZStackDirectoryDefaults()` | 按环境合并 JSON 和 INI，补齐宿主缺少的配置键 |
 | [ZStack.AspNetCore](src/ZStack.AspNetCore/README.md) | `services.AddZStackProblemDetails()` | 处理未捕获异常和 MVC 模型验证失败，保留应用返回的状态码与正文 |
+| [ZStack.AspNetCore.OpenApi](src/ZStack.AspNetCore.OpenApi/README.md) | `AddZStackOpenApi()`、`MapZStackOpenApi()` | 按分组生成 JSON 文档，默认仅开发环境可用 |
+| [ZStack.AspNetCore.Scalar](src/ZStack.AspNetCore.Scalar/README.md) | `app.MapZStackScalar()` | 提供交互文档，沿用 OpenAPI 的分组、环境和授权策略 |
+| [ZStack.Extensions](src/ZStack.Extensions/README.md) | `using ZStack.Extensions;` | 对象差异、日期和数值转换、查询参数、JSON 与集合工具，无额外包依赖 |
 | [ZStack.Caching](src/ZStack.Caching/README.md) | `services.AddZStackMemoryCache(section)` | JSON 快照、过期策略、回源合并、内存缓存和键搜索 |
 | [ZStack.Caching.Redis](src/ZStack.Caching.Redis/README.md) | `services.AddZStackRedisCache(connection, section)` | 独立前缀和连接，跨宿主共享、原子写入与续期、游标扫描 |
 | [ZStack.Logging.Serilog](src/ZStack.Logging.Serilog/README.md) | `services.AddZStackSerilog(builder.Configuration)` | 结构化控制台与文件日志、敏感字段脱敏、追踪关联 |
@@ -33,7 +36,7 @@
 | 模板 | 生成内容 | 选项 |
 |---|---|---|
 | [`zstack-console`](templates/ConsoleApp/README.md) | 通用宿主、目录配置、启动校验、日志和退出码 | `-f net10.0` 或 `-f net11.0` |
-| [`zstack-webapi`](templates/WebApi/README.md) | 控制器、健康端点、Problem Details、可执行的 xUnit 测试 | 同上，加 `--directory-config` 启用目录配置 |
+| [`zstack-webapi`](templates/WebApi/README.md) | 控制器、健康端点、Problem Details、可执行的 xUnit 测试 | 同上，加 `--directory-config` 启用目录配置，[`--openapi` 或 `--scalar`](templates/README.md#选配接口文档) 启用文档 |
 
 两个模板默认生成 `net10.0` 项目。当前版本为本地预览，先按[模板使用说明](templates/README.md)安装本次打包的模板并指定本地还原源。
 
@@ -102,6 +105,24 @@ dotnet run --project samples/WebApi -f net10.0 -- --urls http://127.0.0.1:5080
 | `/api/orders/2` | 404，保留控制器的 NotFound 语义 |
 
 启用异常处理需要同时注册服务和调用 `app.UseExceptionHandler()`。认证、授权、OpenAPI、缓存、日志后端等由宿主选择。测试中的模拟身份仅存在于测试项目中。
+
+## OpenAPI 与 Scalar 示例
+
+```sh
+dotnet run --project samples/OpenApiDemo -f net10.0 -- --environment Development --urls http://127.0.0.1:5080
+```
+
+在 [Scalar](http://127.0.0.1:5080/scalar/) 切换“服务状态”和“订单查询”，用订单编号 `1` 试调。两份文档分别位于 [default.json](http://127.0.0.1:5080/openapi/default.json) 与 [orders.json](http://127.0.0.1:5080/openapi/orders.json)。只需 JSON 时，引用 OpenApi 包并省略 `MapZStackScalar()`。
+
+非开发环境默认不映射文档。配置其他环境前请设置宿主认证和授权策略，详见 [OpenAPI 迁移说明](docs/migration/OpenApi.md) 与 [配置 Schema](schemas/openapi.schema.json)。
+
+## Extensions 示例
+
+```sh
+dotnet run --project samples/ExtensionsDemo -f net11.0
+```
+
+[示例](samples/ExtensionsDemo/Program.cs) 先用 `before.Diff(after)` 预览状态变化，再显式回写。被忽略的主键不会被覆盖，内容相同的数组按 JSON 结构比较。旧代码的命名空间、时区与原生替代写法见 [Extensions 迁移说明](docs/migration/Extensions.md)。
 
 ## 通用缓存示例与联调
 

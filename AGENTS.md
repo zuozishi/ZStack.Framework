@@ -6,6 +6,8 @@
 
 - `src/ZStack.Configuration` 提供目录默认值，独立于 Web 宿主。
 - `src/ZStack.AspNetCore` 提供可选的 Problem Details 处理，应用自行组织路由和授权。
+- `src/ZStack.AspNetCore.OpenApi` 生成分组 JSON，`src/ZStack.AspNetCore.Scalar` 单独提供界面。两个入口共用配置、环境与策略。Web API 模板通过 `--openapi` 或 `--scalar` 选择，默认关闭。
+- `src/ZStack.Extensions` 只依赖 .NET 运行库。工具方法使用显式命名空间，保持时间单位、时区和转换失败行为可验证。
 - `src/ZStack.Caching` 提供 JSON 通用缓存与独立内存后端，`src/ZStack.Caching.Redis` 提供可选共享后端。仅使用本机专用实例进行 [Redis 联调](README.md#通用缓存示例与联调)。缓存诊断使用 ActivitySource 和 Meter，禁止把键、值、前缀和连接写入遥测。
 - `src/ZStack.SqlSugar` 提供按作用域隔离的数据访问。示例和测试显式引用 SQLite 驱动，运行时不执行结构或种子变更。实体赋值和慢 SQL 按数据源启用。
 - `src/ZStack.Logging.Serilog` 由宿主显式选择，支持文本和 JSON 输出。标准示例与 [Schema](schemas/serilog.schema.json) 一起验证。仅将脱敏后的事件转发给任务控制台等接收器，避免修改静态 `Log.Logger`。

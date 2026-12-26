@@ -33,6 +33,9 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         ConvertFrom-Json -AsHashtable
     foreach ($target in $targets) {
         $dependencies = $assets.targets[$target]
+        if ($name -in 'ZStack.Extensions', 'ExtensionsDemo' -and $dependencies.Count -ne $expected.Count) {
+            throw "$name ($target) 应仅依赖 .NET 运行库和所选的 ZStack.Extensions 包。"
+        }
         foreach ($library in $expected) {
             if ($dependencies["$library/$version"].type -ne 'package') {
                 throw "$name ($target) 未通过包引用 $library $version"
@@ -55,6 +58,8 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         $redis = $jobRedis -or $qtRedis -or $cacheRedis -or $name -eq 'ZStack.Ids.Redis' -or 'ZStack.Ids.Redis' -in $expected
         $telemetry = $name -eq 'ZStack.OpenTelemetry' -or 'ZStack.OpenTelemetry' -in $expected
         $telemetryWeb = $name -eq 'ZStack.OpenTelemetry.AspNetCore' -or 'ZStack.OpenTelemetry.AspNetCore' -in $expected
+        $openApi = $name -eq 'ZStack.AspNetCore.OpenApi' -or 'ZStack.AspNetCore.OpenApi' -in $expected
+        $scalar = $name -eq 'ZStack.AspNetCore.Scalar' -or 'ZStack.AspNetCore.Scalar' -in $expected
         $messaging = $name -eq 'ZStack.Messaging.EasyNetQ' -or 'ZStack.Messaging.EasyNetQ' -in $expected
         $sql = $tool -or 'ZStack.SqlSugar' -in $expected -or $name -in 'ZStack.SqlSugar', 'DeploymentModels'
         $sqlPackages = '^(SqlSugarCoreNoDrive|SystemCommon|Azure\.Core|Azure\.Identity|Newtonsoft\.Json|SQLite|SQLitePCLRaw\.[^/]+)/'
@@ -72,6 +77,7 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
                 !($sql -and $_ -match $sqlPackages) -and
                 !($telemetry -and $_ -match '^OpenTelemetry(\.Api(\.ProviderBuilderExtensions)?|\.Extensions\.Hosting|\.Exporter\.OpenTelemetryProtocol|\.Instrumentation\.(Runtime|Http))?/') -and
                 !($telemetryWeb -and $_ -like 'OpenTelemetry.Instrumentation.AspNetCore/*') -and
+                !($scalar -and $_ -like 'Scalar.AspNetCore/*') -and
                 !($messaging -and $_ -match '^(EasyNetQ|RabbitMQ\.Client)/') -and
                 !($redis -and $_ -match '^(StackExchange\.Redis|Pipelines\.Sockets\.Unofficial)/') -and
                 !($deploy -and $_ -match '^(Npgsql|SqlSugarCore\.Kdbndp|MySqlConnector|Oracle\.ManagedDataAccess\.Core)/') -and
@@ -84,6 +90,8 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         $hasRedis = @($dependencies.Keys | Where-Object { $_ -like 'StackExchange.Redis/*' }).Count -gt 0
         if ($hasRedis -ne $redis) { throw "$name ($target) 的 Redis 依赖与预期不符。" }
         $adapters = @{
+            'Microsoft.AspNetCore.OpenApi' = $openApi
+            'Scalar.AspNetCore' = $scalar
             'OpenTelemetry.Extensions.Hosting' = $telemetry
             'OpenTelemetry.Exporter.OpenTelemetryProtocol' = $telemetry
             'OpenTelemetry.Instrumentation.AspNetCore' = $telemetryWeb
@@ -112,7 +120,8 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         }
         if ($extra) { throw "$name ($target) 引入了额外依赖 $extra" }
         $frameworks = $assets.project.frameworks[$target].frameworkReferences.Keys
-        if (!$telemetryWeb -and !$dashboard -and !$qtWeb -and 'ZStack.AspNetCore' -notin $expected -and 'Microsoft.AspNetCore.App' -in $frameworks) {
+        if (!$openApi -and !$telemetryWeb -and !$dashboard -and !$qtWeb -and
+            'ZStack.AspNetCore' -notin $expected -and 'Microsoft.AspNetCore.App' -in $frameworks) {
             throw "$name ($target) 不应依赖 Web 运行时"
         }
     }
@@ -232,6 +241,7 @@ try {
     $tests = @($projects | Where-Object { $_ -like 'tests/*.csproj' })
     if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
     $libraries = @('ZStack.Caching', 'ZStack.Caching.Redis', 'ZStack.Logging.Serilog',
+        'ZStack.Extensions', 'ZStack.AspNetCore.OpenApi', 'ZStack.AspNetCore.Scalar',
         'ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore',
         'ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis',
         'ZStack.QingTui', 'ZStack.QingTui.AspNetCore', 'ZStack.QingTui.Redis',
@@ -252,6 +262,9 @@ try {
     $cacheCluster = ![string]::IsNullOrWhiteSpace($env:ZSTACK_TEST_CACHE_REDIS_CLUSTER_PORT)
     if ($cacheLive -and ($cachePort -notmatch '^[1-9][0-9]{0,4}$' -or [int]$cachePort -gt 65535)) {
         throw '请指定本机专用 Redis 的端口号。'
+    }
+    if (!(Test-Json -Json (Get-Content -Raw 'samples/OpenApiDemo/appsettings.json') -SchemaFile 'schemas/openapi.schema.json')) {
+        throw 'OpenApiDemo 配置与 Schema 不一致。'
     }
     if (!(Test-Json -Json (Get-Content -Raw 'samples/CacheDemo/appsettings.json') -SchemaFile 'schemas/cache.schema.json')) {
         throw 'CacheDemo 配置与 Schema 不一致。'
@@ -342,6 +355,14 @@ try {
     Test-ZStackConsumer $build 'ZStack.Caching.Tests' $version $targets @('ZStack.Caching', 'ZStack.Caching.Redis')
     Test-ZStackConsumer $build 'Console' $version $targets @('ZStack.Configuration')
     Test-ZStackConsumer $build 'WebApi' $version $targets @('ZStack.AspNetCore')
+    Test-ZStackConsumer $build 'ZStack.Extensions' $version $targets @()
+    Test-ZStackConsumer $build 'ExtensionsDemo' $version $targets @('ZStack.Extensions')
+    Test-ZStackConsumer $build 'ZStack.Extensions.Tests' $version $targets @('ZStack.Extensions')
+    Test-ZStackConsumer $build 'ZStack.AspNetCore.OpenApi' $version $targets @()
+    Test-ZStackConsumer $build 'ZStack.AspNetCore.Scalar' $version $targets @('ZStack.AspNetCore.OpenApi')
+    $docs = @('ZStack.AspNetCore.OpenApi', 'ZStack.AspNetCore.Scalar')
+    Test-ZStackConsumer $build 'OpenApiDemo' $version $targets $docs
+    Test-ZStackConsumer $build 'ZStack.AspNetCore.OpenApi.Tests' $version $targets $docs
     Test-ZStackConsumer $build 'ZStack.Configuration.Tests' $version $targets @('ZStack.Configuration')
     Test-ZStackConsumer $build 'ZStack.AspNetCore.Tests' $version $targets @('ZStack.Configuration', 'ZStack.AspNetCore')
     Test-ZStackConsumer $build 'ZStack.Logging.Serilog' $version $targets @()
@@ -422,6 +443,16 @@ try {
                 throw "EventBusDemo ($target) 消息收发验证失败。"
             }
         }
+        $extensionsDemo = Join-Path $build "published/ExtensionsDemo/$target"
+        Invoke-ZStackDotnet publish 'samples/ExtensionsDemo/ExtensionsDemo.csproj' @consumer -f $target `
+            --no-build --no-restore -c Release -o $extensionsDemo
+        $lines = @(Invoke-ZStackDotnet (Join-Path $extensionsDemo 'ExtensionsDemo.dll'))
+        if ($lines -notcontains 'ExtensionsDemo | id=7 status=1 q=a%20b size=1.5 KiB') {
+            throw "ExtensionsDemo ($target) 更新、编码或格式化结果异常。"
+        }
+        $openApiDemo = Join-Path $build "published/OpenApiDemo/$target"
+        Invoke-ZStackDotnet publish 'samples/OpenApiDemo/OpenApiDemo.csproj' @consumer -f $target `
+            --no-build --no-restore -c Release -o $openApiDemo
         $serilogDemo = Join-Path $build "published/SerilogDemo/$target"
         Invoke-ZStackDotnet publish 'samples/SerilogDemo/SerilogDemo.csproj' @consumer -f $target `
             --no-build --no-restore -c Release -o $serilogDemo

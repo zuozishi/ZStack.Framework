@@ -3,6 +3,12 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using ZStack.Hangfire.AspNetCore;
 #endif
 using ZStack.AspNetCore;
+#if (UseOpenApi)
+using ZStack.AspNetCore.OpenApi;
+#endif
+#if (EnableScalar)
+using ZStack.AspNetCore.Scalar;
+#endif
 #if (CacheMemory || CacheRedis)
 using ZStack.Caching;
 #endif
@@ -140,6 +146,9 @@ public static class OrdersApplication
         builder.Services.AddZStackSerilog(builder.Configuration);
 #endif
         builder.Services.AddControllers();
+#if (UseOpenApi)
+        builder.Services.AddZStackOpenApi(builder.Configuration.GetSection("OpenApi"));
+#endif
         builder.Services.AddZStackProblemDetails();
         return builder;
     }
@@ -155,7 +164,13 @@ public static class OrdersApplication
         app.MapZStackHangfireDashboard("Jobs.Read");
 #endif
         app.MapControllers();
-        app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
+        app.MapGet("/api/health", () => TypedResults.Ok(new { status = "ok" }));
+#if (UseOpenApi)
+        app.MapZStackOpenApi();
+#endif
+#if (EnableScalar)
+        app.MapZStackScalar();
+#endif
         return app;
     }
 }

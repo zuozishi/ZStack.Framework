@@ -16,6 +16,14 @@
       "longName": "qingtui",
       "shortName": "qt"
     },
+    "EnableOpenApi": {
+      "longName": "openapi",
+      "shortName": "oa"
+    },
+    "EnableScalar": {
+      "longName": "scalar",
+      "shortName": "sc"
+    },
     "EnableSerilog": {
       "longName": "serilog",
       "shortName": "sl"

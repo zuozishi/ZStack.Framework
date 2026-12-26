@@ -15,7 +15,13 @@ public sealed class OrdersController : ControllerBase
 #endif
 {
     [HttpGet("{id:int}")]
-    public IActionResult Get([Range(1, int.MaxValue)] int id)
+#if (UseOpenApi)
+    [EndpointSummary("按编号查询订单")]
+    [ProducesResponseType<OrderResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+#endif
+    public ActionResult<OrderResponse> Get([Range(1, int.MaxValue)] int id)
     {
         if (id != 1)
         {
@@ -23,9 +29,11 @@ public sealed class OrdersController : ControllerBase
         }
 
 #if (DirectoryConfiguration)
-        return Ok(new { id, status = options.Value.DefaultStatus });
+        return new OrderResponse(id, options.Value.DefaultStatus);
 #else
-        return Ok(new { id, status = "pending" });
+        return new OrderResponse(id, "pending");
 #endif
     }
 }
+
+public sealed record OrderResponse(int Id, string Status);

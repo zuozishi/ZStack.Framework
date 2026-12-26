@@ -117,6 +117,7 @@ internal sealed class DotnetCli(string root)
         start.Environment.Remove("ConnectionStrings__Jobs");
         start.Environment.Remove("ConnectionStrings__Cache");
         foreach (var key in start.Environment.Keys.Where(key =>
+            key.StartsWith("OpenApi__", StringComparison.OrdinalIgnoreCase) ||
             key.StartsWith("Serilog__", StringComparison.OrdinalIgnoreCase) ||
             key.StartsWith("Cache__", StringComparison.OrdinalIgnoreCase) ||
             key.StartsWith("Hangfire__", StringComparison.OrdinalIgnoreCase) ||

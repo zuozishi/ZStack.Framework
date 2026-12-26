@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/ZStack.AspNetCore.OpenApi/ZStack.AspNetCore.OpenApi.csproj" />
+    <ProjectReference Include="../../src/ZStack.AspNetCore.Scalar/ZStack.AspNetCore.Scalar.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

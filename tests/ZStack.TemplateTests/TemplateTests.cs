@@ -10,6 +10,77 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    private async Task<int> RunGeneratedTestsAsync(string directory, string name, string? requiredTest = null)
+    {
+        var reports = Environment.GetEnvironmentVariable("ZSTACK_TEMPLATE_RESULTS") ?? directory;
+        var report = $"Generated.{name}.{Framework}.trx";
+        await packages.Dotnet.RunAsync(directory, "test", "-c", "Release", "--no-restore",
+            "--results-directory", reports, "--logger", $"trx;LogFileName={report}");
+        var results = XDocument.Load(Path.Combine(reports, report));
+        var counters = results.Descendants().Single(element => element.Name.LocalName == "Counters");
+        var passed = (int)counters.Attribute("passed")!;
+        Assert.True(passed > 0);
+        Assert.Equal((int)counters.Attribute("total")!, passed);
+        if (requiredTest is not null)
+        {
+            Assert.Contains(results.Descendants(), item => item.Name.LocalName == "UnitTestResult" &&
+                ((string?)item.Attribute("testName"))?.EndsWith("." + requiredTest, StringComparison.Ordinal) == true);
+        }
+        return passed;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PublishedWebApiExposesOnlySelectedDocumentationInDevelopment(bool scalar)
+    {
+        var name = scalar ? "Docs.Interactive" : "Docs.Json";
+        var directory = await packages.GenerateAsync("zstack-webapi", name, scalar, scalar ? "--scalar" : "--openapi");
+        List<string> expected = ["ZStack.AspNetCore", "ZStack.AspNetCore.OpenApi"];
+        if (scalar)
+        {
+            expected.AddRange(["ZStack.Configuration", "ZStack.AspNetCore.Scalar"]);
+        }
+        packages.CheckReferences(Path.Combine(directory, "src"), [.. expected]);
+        await RunGeneratedTestsAsync(directory, name, "DevelopmentDocumentsTheOrderEndpoint");
+
+        var output = Path.Combine(directory, "published");
+        await packages.Dotnet.RunAsync(directory, "publish", "src", "-c", "Release", "--no-restore", "-o", output);
+        Assert.Equal(scalar, File.Exists(Path.Combine(output, "Scalar.AspNetCore.dll")));
+        var app = Path.Combine(output, $"{name}.dll");
+        await packages.Dotnet.WithServerAsync(app, async client =>
+        {
+            foreach (var path in new[] { "/openapi/default.json", "/scalar/" })
+            {
+                using var response = await client.GetAsync(path, Token);
+                Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            }
+        });
+        await packages.Dotnet.WithServerAsync(app, async client =>
+        {
+            var doc = await client.GetFromJsonAsync<JsonElement>("/openapi/default.json", Token);
+            Assert.Equal("Orders", doc.GetProperty("info").GetProperty("title").GetString());
+            var paths = doc.GetProperty("paths");
+            Assert.True(paths.TryGetProperty("/api/health", out _));
+            var order = paths.GetProperty("/api/orders/{id}").GetProperty("get");
+            Assert.Equal("按编号查询订单", order.GetProperty("summary").GetString());
+            var responses = order.GetProperty("responses");
+            Assert.True(responses.GetProperty("200").GetProperty("content")
+                .GetProperty("application/json").TryGetProperty("schema", out _));
+            foreach (var status in new[] { "400", "404" })
+            {
+                Assert.True(responses.GetProperty(status).GetProperty("content")
+                    .GetProperty("application/problem+json").TryGetProperty("schema", out _));
+            }
+            using var page = await client.GetAsync("/scalar/", Token);
+            Assert.Equal(scalar ? HttpStatusCode.OK : HttpStatusCode.NotFound, page.StatusCode);
+            if (scalar)
+            {
+                Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
+            }
+        }, "--environment=Development", "--OpenApi:Groups:default=Orders");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -106,14 +177,7 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
         var directory = await packages.GenerateAsync("zstack-webapi", name, false, "--qingtui", "--opentelemetry");
         packages.CheckReferences(Path.Combine(directory, "src"), "ZStack.AspNetCore", "ZStack.Caching", "ZStack.QingTui",
             "ZStack.OpenTelemetry", "ZStack.OpenTelemetry.AspNetCore");
-        var reports = Environment.GetEnvironmentVariable("ZSTACK_TEMPLATE_RESULTS") ?? directory;
-        var report = $"Generated.{name}.{Framework}.trx";
-        await packages.Dotnet.RunAsync(directory, "test", "-c", "Release", "--no-restore",
-            "--results-directory", reports, "--logger", $"trx;LogFileName={report}");
-        var tests = XDocument.Load(Path.Combine(reports, report)).Descendants()
-            .Where(item => item.Name.LocalName == "UnitTestResult").ToList();
-        Assert.Contains(tests, test => ((string?)test.Attribute("testName"))?.Contains("QingTuiClientResolvesOffline") == true);
-        Assert.All(tests, test => Assert.Equal("Passed", (string?)test.Attribute("outcome")));
+        await RunGeneratedTestsAsync(directory, name, "QingTuiClientResolvesOffline");
     }
 
     [Fact]
@@ -222,14 +286,8 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
         var source = Path.Combine(directory, "src");
         packages.CheckJobReferences(source, storage, serilog, dashboard,
             dashboard ? ["ZStack.AspNetCore", "ZStack.Configuration"] : ["ZStack.AspNetCore"]);
-        var reports = Environment.GetEnvironmentVariable("ZSTACK_TEMPLATE_RESULTS") ?? directory;
-        var report = $"Generated.{name}.{Framework}.trx";
-        await packages.Dotnet.RunAsync(directory, "test", "-c", "Release", "--no-restore",
-            "--results-directory", reports, "--logger", $"trx;LogFileName={report}");
-        var counters = XDocument.Load(Path.Combine(reports, report)).Descendants()
-            .Single(element => element.Name.LocalName == "Counters");
-        Assert.Equal(dashboard ? 12 : 8, (int)counters.Attribute("passed")!);
-        Assert.Equal((int)counters.Attribute("total")!, (int)counters.Attribute("passed")!);
+        var passed = await RunGeneratedTestsAsync(directory, name);
+        Assert.Equal(dashboard ? 12 : 8, passed);
         if (storage == "memory")
         {
             var output = Path.Combine(directory, "published");
@@ -374,14 +432,8 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
         }
         packages.CheckReferences(source, [.. libraries]);
 
-        var reports = Environment.GetEnvironmentVariable("ZSTACK_TEMPLATE_RESULTS") ?? directory;
-        var report = $"Generated.{name}.{Framework}.trx";
-        await packages.Dotnet.RunAsync(directory, "test", "-c", "Release", "--no-restore",
-            "--results-directory", reports, "--logger", $"trx;LogFileName={report}");
-        var counters = XDocument.Load(Path.Combine(reports, report)).Descendants()
-            .Single(element => element.Name.LocalName == "Counters");
-        Assert.True((int)counters.Attribute("passed")! >= (configured || qingTui ? 8 : 7));
-        Assert.Equal((int)counters.Attribute("total")!, (int)counters.Attribute("passed")!);
+        var passed = await RunGeneratedTestsAsync(directory, name);
+        Assert.True(passed >= (configured || qingTui ? 8 : 7));
 
         var output = Path.Combine(directory, "published");
         await packages.Dotnet.RunAsync(directory, "publish", "src", "-c", "Release", "--no-restore", "-o", output);
@@ -399,7 +451,7 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
             var error = await invalid.Content.ReadFromJsonAsync<JsonElement>(Token);
             Assert.Equal("validation_failed", error.GetProperty("code").GetString());
-            foreach (var path in new[] { "/api/orders/2", "/protected", "/fault", "/api/examples/telemetry", "/hangfire", "/openapi/v1.json", "/scalar" })
+            foreach (var path in new[] { "/api/orders/2", "/protected", "/fault", "/api/examples/telemetry", "/hangfire", "/openapi/v1.json", "/openapi/default.json", "/scalar" })
             {
                 using var missing = await client.GetAsync(path, Token);
                 Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);

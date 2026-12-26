@@ -18,6 +18,9 @@
     <Project Path="src/ZStack.Ids.Redis/ZStack.Ids.Redis.csproj" />
     <Project Path="src/ZStack.SqlSugar/ZStack.SqlSugar.csproj" />
     <Project Path="src/ZStack.AspNetCore/ZStack.AspNetCore.csproj" />
+    <Project Path="src/ZStack.AspNetCore.OpenApi/ZStack.AspNetCore.OpenApi.csproj" />
+    <Project Path="src/ZStack.AspNetCore.Scalar/ZStack.AspNetCore.Scalar.csproj" />
+    <Project Path="src/ZStack.Extensions/ZStack.Extensions.csproj" />
     <Project Path="src/ZStack.Configuration/ZStack.Configuration.csproj" />
     <Project Path="src/ZStack.OpenTelemetry/ZStack.OpenTelemetry.csproj" />
     <Project Path="src/ZStack.OpenTelemetry.AspNetCore/ZStack.OpenTelemetry.AspNetCore.csproj" />
@@ -40,6 +43,8 @@
     <Project Path="tests/ZStack.Database.Deploy.Tests/ZStack.Database.Deploy.Tests.csproj" />
     <Project Path="tests/ZStack.SqlSugar.Tests/ZStack.SqlSugar.Tests.csproj" />
     <Project Path="tests/ZStack.AspNetCore.Tests/ZStack.AspNetCore.Tests.csproj" />
+    <Project Path="tests/ZStack.AspNetCore.OpenApi.Tests/ZStack.AspNetCore.OpenApi.Tests.csproj" />
+    <Project Path="tests/ZStack.Extensions.Tests/ZStack.Extensions.Tests.csproj" />
     <Project Path="tests/ZStack.OpenTelemetry.Tests/ZStack.OpenTelemetry.Tests.csproj" />
     <Project Path="tests/ZStack.Configuration.Tests/ZStack.Configuration.Tests.csproj" />
     <Project Path="tests/ZStack.TemplateTests/ZStack.TemplateTests.csproj" />
@@ -51,6 +56,8 @@
     <Project Path="templates/WebApi/ZStack.Framework.Templates.WebApi.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/OpenApiDemo/OpenApiDemo.csproj" />
+    <Project Path="samples/ExtensionsDemo/ExtensionsDemo.csproj" />
     <Project Path="samples/SerilogDemo/SerilogDemo.csproj" />
     <Project Path="samples/CacheDemo/CacheDemo.csproj" />
     <Project Path="samples/QingTuiDemo/QingTuiDemo.csproj" />

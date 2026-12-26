@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/ZStack.Extensions/ZStack.Extensions.csproj" />
+  </ItemGroup>
+</Project>

@@ -6,6 +6,12 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ZStack.AspNetCore" Version="[__ZSTACK__]" />
+    <!--#if (UseOpenApi) -->
+    <PackageReference Include="ZStack.AspNetCore.OpenApi" Version="[__ZSTACK__]" />
+    <!--#endif -->
+    <!--#if (EnableScalar) -->
+    <PackageReference Include="ZStack.AspNetCore.Scalar" Version="[__ZSTACK__]" />
+    <!--#endif -->
     <!--#if (DirectoryConfiguration) -->
     <PackageReference Include="ZStack.Configuration" Version="[__ZSTACK__]" />
     <Content Update="Configuration/**/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

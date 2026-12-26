@@ -1,0 +1,66 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ZStack OpenAPI 与 Scalar 文档配置",
+  "type": "object",
+  "required": ["OpenApi"],
+  "properties": {
+    "OpenApi": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "允许显式映射文档。关闭后同时停用 Scalar。"
+        },
+        "EnableScalar": {
+          "type": "boolean",
+          "default": true,
+          "description": "允许显式映射 Scalar。需要安装界面包并调用 MapZStackScalar。"
+        },
+        "Groups": {
+          "type": "object",
+          "description": "分组名与标题。省略 default 时自动补入。分组名不区分大小写。",
+          "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
+          "additionalProperties": { "$ref": "#/definitions/text" },
+          "default": { "default": "默认" }
+        },
+        "Environments": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "allOf": [
+              { "$ref": "#/definitions/text" },
+              { "pattern": "^[^*]+$" }
+            ]
+          },
+          "default": ["Development"],
+          "description": "替换允许映射文档的环境列表。运行时忽略大小写检查重复名称。"
+        },
+        "AuthorizationPolicy": {
+          "description": "宿主注册的具名策略。同时保护 JSON、Scalar、跳转和资源。",
+          "allOf": [{ "$ref": "#/definitions/text" }]
+        },
+        "DocumentPath": {
+          "description": "JSON 文档的路径前缀。其后拼接 /{documentName}.json。",
+          "allOf": [{ "$ref": "#/definitions/path" }],
+          "default": "/openapi"
+        },
+        "ScalarPath": {
+          "description": "Scalar 界面的路径前缀。运行时检查与 DocumentPath 不同。",
+          "allOf": [{ "$ref": "#/definitions/path" }],
+          "default": "/scalar"
+        }
+      }
+    }
+  },
+  "definitions": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!\\s)(?!.*\\s$)[^\\x00-\\x1F\\x7F-\\x9F]+$"
+    },
+    "path": { "type": "string", "pattern": "^(/[A-Za-z0-9_-]+)+$" }
+  }
+}

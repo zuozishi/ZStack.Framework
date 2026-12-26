@@ -4,6 +4,8 @@
 
 默认应用只引用 `ZStack.AspNetCore`。添加 `--directory-config` 可启用 `ZStack.Configuration` 并生成订单配置。还原源需包含对应版本的运行库及测试依赖。
 
+使用 `--openapi` 添加 JSON 文档，或使用 `--scalar` 同时添加交互界面。默认仅在开发环境开放。运行 `dotnet run --project src -- --environment Development --urls http://127.0.0.1:5080`，访问 `/openapi/default.json` 或 `/scalar/`。分组和访问策略见生成的 `OPENAPI.md`。
+
 进入生成目录，运行 `dotnet test` 后执行 `dotnet run --project src -- --urls http://127.0.0.1:5080`。可访问 `/api/health` 和 `/api/orders/1`。测试使用本机动态端口，无需外部服务。
 
 使用 `--cache memory` 或 `--cache redis` 添加 `GET /api/examples/cache`。Redis 需配置 `Cache__Prefix` 和 `ConnectionStrings__Cache`，详见生成的 `CACHE.md`。

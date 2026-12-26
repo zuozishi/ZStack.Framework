@@ -8,6 +8,18 @@
 
 目标框架可选 `-f net10.0` 或 `-f net11.0`，默认 `net10.0`。使用 .NET 11 SDK 构建仓库。仅生成 .NET 10 应用时也可使用 .NET 10 SDK。
 
+## 选配接口文档
+
+仅 Web API 模板提供文档选项。`--openapi` 生成 JSON 文档，`--scalar` 同时提供 JSON 和交互界面。两者均未指定时不引入文档依赖。
+
+```sh
+dotnet new zstack-webapi -n Docs.Json --openapi
+dotnet new zstack-webapi -n Docs.Interactive --scalar --directory-config
+dotnet run --project Docs.Interactive/src -- --environment Development --urls http://127.0.0.1:5080
+```
+
+默认在开发环境访问 [OpenAPI JSON](http://127.0.0.1:5080/openapi/default.json) 和 [Scalar](http://127.0.0.1:5080/scalar/)。分组与授权见生成目录的 `OPENAPI.md`。
+
 ## 选配通用缓存
 
 给任一模板添加 `--cache memory` 或 `--cache redis`，可同时启用 `--opentelemetry`。默认 `none` 不注册通用缓存。Redis 模式需通过 `Cache__Prefix` 和 `ConnectionStrings__Cache` 指定独立的命名空间与连接，选项与 Hangfire 存储相互独立。
