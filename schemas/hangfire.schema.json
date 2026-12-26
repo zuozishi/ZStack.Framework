@@ -14,6 +14,24 @@
           "description": "元素数量需与 RetryAttempts 一致，省略时使用 Hangfire 退避策略。",
           "items": { "type": "integer", "minimum": 0 }
         },
+        "Console": {
+          "type": "object",
+          "description": "调用 AddZStackHangfireConsole 后生效。保留时长默认跟随任务。",
+          "additionalProperties": false,
+          "properties": {
+            "ExpireIn": {
+              "type": "string",
+              "description": "最短一分钟。FollowJobRetentionPolicy 为 false 时按此设置过期。",
+              "default": "1.00:00:00",
+              "pattern": "^([0-9]+\\.)?[0-9]{1,2}:[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,7})?$"
+            },
+            "FollowJobRetentionPolicy": { "type": "boolean", "default": true },
+            "PollInterval": { "type": "integer", "minimum": 100, "default": 1000 },
+            "BackgroundColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "default": "#0d3163" },
+            "TextColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "default": "#ffffff" },
+            "TimestampColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "default": "#00aad7" }
+          }
+        },
         "Server": {
           "type": "object",
           "additionalProperties": false,

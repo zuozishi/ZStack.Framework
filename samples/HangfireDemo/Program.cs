@@ -1,4 +1,8 @@
 using Hangfire;
+using Hangfire.Common;
+using Hangfire.Console;
+using Hangfire.Console.Extensions;
+using Hangfire.Console.Monitoring;
 using Hangfire.InMemory;
 using Hangfire.Server;
 using Hangfire.Storage;
@@ -6,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ZStack.Hangfire;
+using ZStack.Hangfire.Console;
 
 const string heartbeat = "zstack-template-heartbeat";
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
@@ -14,6 +19,7 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
     ContentRootPath = AppContext.BaseDirectory
 });
 builder.Services.AddZStackHangfire(_ => new InMemoryStorage(), builder.Configuration.GetSection("Hangfire"))
+    .AddZStackHangfireConsole()
     .AddZStackRecurringJob<Heartbeat>(heartbeat, "*/5 * * * *",
         TimeZoneInfo.FindSystemTimeZoneById("Asia/Hong_Kong"), "heartbeat")
     .AddZStackHangfireServer();
@@ -33,19 +39,32 @@ try
     {
         await Task.Delay(50, timeout.Token);
     }
+    var processing = manager.Storage.GetMonitoringApi().JobDetails(id).History.First(s => s.StateName == "Processing");
+    var startedAt = JobHelper.DeserializeDateTime(processing.Data["StartedAt"]);
+    var progress = manager.Storage.GetConsoleApi().GetLines(id, startedAt, LineType.ProgressBar)
+        .OfType<ProgressBarDto>().Single();
     Console.WriteLine($"HangfireDemo | {definition.Id} {definition.Cron} | Succeeded");
+    Console.WriteLine($"HangfireDemo | {progress.Name}={progress.Progress}%");
 }
 finally
 {
     await host.StopAsync();
 }
 
-public sealed class Heartbeat(ILogger<Heartbeat> logger) : IHangfireJob
+public sealed class Heartbeat(ILogger<Heartbeat> logger, IProgressBarFactory progressBars) : IHangfireJob
 {
     public Task RunAsync(PerformContext context, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        logger.LogInformation("心跳任务 {JobId} 执行于 {Time}", context.BackgroundJob.Id, DateTimeOffset.UtcNow);
+        var progress = progressBars.Create("Heartbeat");
+        var monitoring = context.Storage.GetMonitoringApi();
+        var servers = monitoring.Servers().Count;
+        progress.SetValue(50);
+        cancellationToken.ThrowIfCancellationRequested();
+        var queues = monitoring.Queues().Count;
+        logger.LogInformation("心跳 {JobId} 发现 {Servers} 台服务器和 {Queues} 个队列",
+            context.BackgroundJob.Id, servers, queues);
+        progress.SetValue(100);
         return Task.CompletedTask;
     }
 }

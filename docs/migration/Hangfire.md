@@ -9,13 +9,16 @@
 | `HangfireJobBase<T>`、全局 `App`、`PerformingContext?` | 用构造函数注入业务服务和 `ILogger<T>`。实现 `IHangfireJob.RunAsync(PerformContext, CancellationToken)` |
 | `RecurringJob`、`BackgroundJob` 静态入口 | 注入 `IRecurringJobManager`、`IBackgroundJobClient`。需要触发并返回任务 ID 时使用 `IRecurringJobManagerV2.TriggerJob` |
 | MemoryStorage、Redis、PostgreSql 包 | 应用在三种存储中选择一种，直接构造原生存储。[可运行示例](../../samples/HangfireDemo/Program.cs)使用 `Hangfire.InMemory` |
+| `HangfireJobBase<T>.ProgressBarFactory` | 引用 [ZStack.Hangfire.Console](../../src/ZStack.Hangfire.Console/README.md)，调用 `AddZStackHangfireConsole()`，将 `Hangfire.Console.Extensions.IProgressBarFactory` 注入任务构造函数 |
 | 可选管理界面 | Web 应用引用 [ZStack.Hangfire.AspNetCore](../../src/ZStack.Hangfire.AspNetCore/README.md)，指定授权策略后映射。默认为只读 |
 
 ## 迁移配置
 
 保留 `Hangfire:Server` 的线程数、队列、名称、心跳和超时设置。新增 `RetryAttempts` 与 `RetryDelaysInSeconds`。对照[配置样例](../../samples/HangfireDemo/appsettings.json)和 [Schema](../../schemas/hangfire.schema.json)检查字段，未知字段会在启动校验时被拒绝。
 
-将旧 `Hangfire:ConnectionString` 移到应用的机密配置，按选用的存储传给工厂。将 `MemoryStorage`、`Redis`、`PostgreSql` 专属字段移出 `Hangfire`，在工厂内映射到原生选项。逐项核对 Redis DB、前缀、不可见时间、PostgreSQL Schema 和初始化权限。旧 `Console` 配置、控制台进度条和全局过滤器不会自动启用，应用可使用结构化日志记录任务 ID、进度与失败。
+将旧 `Hangfire:ConnectionString` 移到应用的机密配置，按选用的存储传给工厂。将 `MemoryStorage`、`Redis`、`PostgreSql` 专属字段移出 `Hangfire`，在工厂内映射到原生选项。逐项核对 Redis DB、前缀、不可见时间、PostgreSQL Schema 和初始化权限。保留 `Hangfire:Console` 的 `ExpireIn`、`FollowJobRetentionPolicy`、`PollInterval` 和三种颜色。旧文档里的 `FollowResult` 请改为 `FollowJobRetentionPolicy`。
+
+执行端和管理站点分别在 `AddZStackHangfire` 之后调用 `AddZStackHangfireConsole()`。创建进度条与更新百分比仍使用 `bars.Create("导入")` 和 `bar.SetValue(50)`。任务捕获取消或失败时保留当前进度，重试会创建单独的进度记录。需要多个进度条时应分别命名。原生 `UseConsole()` 和 `AddHangfireConsoleExtensions()` 由集成入口替代，移除旧的重复注册。Serilog 和应用日志转发由应用按需配置。
 
 心跳示例保留 `zstack-template-heartbeat` 和 `*/5 * * * *`。旧基类默认使用机器本地时区，新版要求显式提供时区。示例选用 `Asia/Hong_Kong`，迁移时替换为原执行节点实际使用的时区，并在目标系统核对下一次执行时间。
 

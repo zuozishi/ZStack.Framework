@@ -15,15 +15,18 @@ public sealed class HangfireOptions
     /// <summary>执行服务器的设置。提供配置不会启动服务器。</summary>
     public HangfireServerOptions Server { get; set; } = new();
 
+    /// <summary>可选的 Hangfire.Console 配置节，由进度条扩展绑定和校验。</summary>
+    public IConfigurationSection? Console { get; set; }
+
     internal void Bind(IConfigurationSection section)
     {
         try
         {
-            if (section.Value is not null || section["Server"] is not null ||
+            if (section.Value is not null || section["Server"] is not null || section["Console"] is not null ||
                 section["Server:Queues"] is not null || section["RetryDelaysInSeconds"] is not null)
             {
                 throw new OptionsValidationException(Options.DefaultName, typeof(HangfireOptions),
-                    ["Hangfire 和 Server 应为对象，Queues 和 RetryDelaysInSeconds 应为数组。"]);
+                    ["Hangfire、Server 和 Console 应为对象，Queues 和 RetryDelaysInSeconds 应为数组。"]);
             }
             section.Bind(this, binder => binder.ErrorOnUnknownConfiguration = true);
         }

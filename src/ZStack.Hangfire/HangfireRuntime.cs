@@ -1,5 +1,6 @@
 using Hangfire;
 using Hangfire.Common;
+using Hangfire.Server;
 using Hangfire.States;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -9,12 +10,18 @@ namespace ZStack.Hangfire;
 
 internal sealed class ServerRegistration;
 
+internal sealed class JobExecution
+{
+    public PerformContext? Context { get; set; }
+}
+
 internal sealed class HangfireRuntime
 {
     public JobStorage Storage { get; }
     public IJobFilterProvider Filters { get; }
 
-    public HangfireRuntime(IEnumerable<JobStorage> storages, IOptions<HangfireOptions> options)
+    public HangfireRuntime([FromKeyedServices(typeof(HangfireOptions))] IEnumerable<IJobFilterProvider> providers,
+        IEnumerable<JobStorage> storages, IOptions<HangfireOptions> options)
     {
         var instances = storages.ToArray();
         Storage = instances.Length == 1 ? instances[0] :
@@ -26,13 +33,15 @@ internal sealed class HangfireRuntime
         {
             retry.DelaysInSeconds = delays;
         }
-        Filters = new JobFilterProviderCollection(new JobFilterCollection
+        var defaults = new JobFilterCollection
         {
             new CaptureCultureAttribute(),
             retry,
             new StatisticsHistoryAttribute(),
             new ContinuationsSupportAttribute()
-        }, new JobFilterAttributeFilterProvider(cacheAttributeInstances: false));
+        };
+        Filters = new JobFilterProviderCollection(
+            [defaults, .. providers, new JobFilterAttributeFilterProvider(cacheAttributeInstances: false)]);
     }
 }
 
@@ -92,8 +101,12 @@ internal sealed class HangfireHostedService(
 
     private sealed class ScopedActivator(IServiceScopeFactory factory) : JobActivator
     {
-        public override JobActivatorScope BeginScope(JobActivatorContext context) =>
-            new Scope(factory.CreateAsyncScope());
+        public override JobActivatorScope BeginScope(PerformContext context)
+        {
+            var scope = factory.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<JobExecution>().Context = context;
+            return new Scope(scope);
+        }
 
         private sealed class Scope(AsyncServiceScope scope) : JobActivatorScope
         {

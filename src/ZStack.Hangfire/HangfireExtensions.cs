@@ -40,6 +40,9 @@ public static class HangfireExtensions
             _ = sp.GetRequiredService<IOptions<HangfireOptions>>().Value;
             return storageFactory(sp) ?? throw new InvalidOperationException("Hangfire 存储工厂未返回实例。");
         });
+        services.AddScoped<JobExecution>();
+        services.TryAddScoped(sp => sp.GetRequiredService<JobExecution>().Context
+            ?? throw new InvalidOperationException("只能在 Hangfire 任务作用域内获取 PerformContext。"));
         services.AddSingleton<HangfireRuntime>();
         services.AddSingleton<IBackgroundJobClientV2>(sp =>
         {

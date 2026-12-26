@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace ZStack.Hangfire.AspNetCore;
 
@@ -31,14 +32,12 @@ public static class DashboardExtensions
         {
             throw new InvalidOperationException("Dashboard 需要应用先注册 AddAuthorization 和 AddAntiforgery。");
         }
+        var options = services.GetRequiredService<IOptionsFactory<DashboardOptions>>().Create(nameof(HangfireOptions));
+        options.Authorization = [new AuthenticatedUserFilter()];
+        options.IsReadOnlyFunc = _ => readOnly;
+        options.DisplayStorageConnectionString = false;
+        options.IgnoreAntiforgeryToken = false;
         var storage = services.GetRequiredService<IBackgroundJobClientV2>().Storage;
-        var options = new DashboardOptions
-        {
-            Authorization = [new AuthenticatedUserFilter()],
-            IsReadOnlyFunc = _ => readOnly,
-            DisplayStorageConnectionString = false,
-            IgnoreAntiforgeryToken = false
-        };
 
         var branch = endpoints.CreateApplicationBuilder();
         branch.UsePathBase(path);

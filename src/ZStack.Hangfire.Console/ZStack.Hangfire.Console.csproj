@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>为 ZStack.Hangfire 任务提供 Hangfire.Console 进度条、作用域工厂和 Dashboard 展示。</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ZStack.Hangfire/ZStack.Hangfire.csproj" />
+    <PackageReference Include="IdentityStream.Hangfire.Console" />
+    <PackageReference Include="Hangfire.Console.Extensions" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

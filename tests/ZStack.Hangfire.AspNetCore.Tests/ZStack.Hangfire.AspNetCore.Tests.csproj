@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../../src/ZStack.Hangfire.AspNetCore/ZStack.Hangfire.AspNetCore.csproj" />
+    <ProjectReference Include="../../src/ZStack.Hangfire.Console/ZStack.Hangfire.Console.csproj" />
     <PackageReference Include="Hangfire.InMemory" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>

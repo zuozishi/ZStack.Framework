@@ -1,6 +1,10 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using Hangfire;
+using Hangfire.Common;
+using Hangfire.Console;
+using Hangfire.Console.Extensions;
+using Hangfire.Console.Monitoring;
 using Hangfire.PostgreSql;
 using Hangfire.PostgreSql.Factories;
 using Hangfire.Redis.StackExchange;
@@ -10,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
 using StackExchange.Redis;
+using ZStack.Hangfire.Console;
 
 namespace ZStack.Hangfire.IntegrationTests;
 
@@ -67,7 +72,7 @@ public sealed class StorageTests
         // 先关闭登记端并释放连接，再由只运行服务器的另一个宿主重新加载持久化定义。
         var consumer = CreateBuilder(scenario, prefix);
         consumer.Services.AddSingleton<ConcurrentQueue<string>>();
-        consumer.Services.AddZStackJob<Heartbeat>().AddZStackHangfireServer();
+        consumer.Services.AddZStackHangfireConsole().AddZStackJob<Heartbeat>().AddZStackHangfireServer();
         using var worker = consumer.Build();
         await worker.StartAsync(token);
         try
@@ -86,6 +91,12 @@ public sealed class StorageTests
                 {
                     await Task.Delay(100, token);
                 }
+                var state = manager.Storage.GetMonitoringApi().JobDetails(id).History.Single(s => s.StateName == "Processing");
+                var startedAt = JobHelper.DeserializeDateTime(state.Data["StartedAt"]);
+                var lines = manager.Storage.GetConsoleApi().GetLines(id, startedAt, LineType.ProgressBar);
+                var bar = Assert.IsType<ProgressBarDto>(Assert.Single(lines));
+                Assert.Equal("heartbeat", bar.Name);
+                Assert.Equal(100, bar.Progress);
             }
             var received = worker.Services.GetRequiredService<ConcurrentQueue<string>>();
             Assert.Equal(expected.Order(), received.Order());
@@ -154,12 +165,14 @@ public sealed class StorageTests
         return new PostgreSqlStorage(new NpgsqlConnectionFactory(connection.ConnectionString, options), options);
     }
 
-    public sealed class Heartbeat(ConcurrentQueue<string> received) : IHangfireJob
+    public sealed class Heartbeat(ConcurrentQueue<string> received, IProgressBarFactory progressBars) : IHangfireJob
     {
         public Task RunAsync(PerformContext context, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var progress = progressBars.Create("heartbeat");
             received.Enqueue(context.BackgroundJob.Id);
+            progress.SetValue(100);
             return Task.CompletedTask;
         }
     }

@@ -1,7 +1,9 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Hangfire;
+using Hangfire.Console.Extensions;
 using Hangfire.InMemory;
 using Hangfire.Server;
 using Microsoft.AspNetCore.Antiforgery;
@@ -13,6 +15,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using ZStack.Hangfire.Console;
 
 namespace ZStack.Hangfire.AspNetCore.Tests;
 
@@ -119,7 +122,96 @@ public sealed class DashboardTests
         }
     }
 
-    private static WebApplication Build()
+    [Fact]
+    public async Task Progress_is_visible_on_the_authorized_read_only_dashboard_while_the_job_runs()
+    {
+        var state = new ProgressState();
+        await using var app = Build(services =>
+        {
+            services.AddSingleton(state);
+            services.Configure<HangfireOptions>(options => options.Server.WorkerCount = 1);
+            services.AddZStackHangfireConsole().AddZStackJob<ProgressJob>().AddZStackHangfireServer();
+        });
+        app.MapZStackHangfireDashboard("operator", "/ops/jobs");
+        app.MapGet("/token", (HttpContext context, IAntiforgery antiforgery) =>
+            antiforgery.GetAndStoreTokens(context).RequestToken).RequireAuthorization("operator");
+        await app.StartAsync(Token);
+        using var client = Connect(app);
+        var jobs = app.Services.GetRequiredService<IBackgroundJobClientV2>();
+        var id = jobs.EnqueueJob<ProgressJob>()!;
+        try
+        {
+            await state.Ready.Task.WaitAsync(TimeSpan.FromSeconds(10), Token);
+            var page = $"/ops/jobs/jobs/details/{id}";
+            const string api = "/ops/jobs/console/progress";
+            using var data = new FormUrlEncodedContent(new Dictionary<string, string> { ["jobs[]"] = id });
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync(api, data, Token)).StatusCode);
+            client.DefaultRequestHeaders.Add("Test-Role", "viewer");
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(page, Token)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(api, data, Token)).StatusCode);
+            client.DefaultRequestHeaders.Remove("Test-Role");
+            client.DefaultRequestHeaders.Add("Test-Role", "operator");
+            var html = await client.GetStringAsync(page, Token);
+            Assert.Contains("console-area", html);
+            Assert.Contains("ImportBatch", html);
+            Assert.Contains("data-value=\"37\"", html);
+            Assert.InRange((int)(await client.PostAsync(api, data, Token)).StatusCode, 400, 403);
+            client.DefaultRequestHeaders.Add("RequestVerificationToken", await client.GetStringAsync("/token", Token));
+            using var result = await client.PostAsync(api, data, Token);
+            result.EnsureSuccessStatusCode();
+            var json = await result.Content.ReadFromJsonAsync<Dictionary<string, double>>(Token);
+            Assert.Equal(37, json![id]);
+        }
+        finally
+        {
+            state.Release.TrySetResult();
+        }
+
+        using var connection = jobs.Storage.GetConnection();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        while (connection.GetStateData(id)?.Name != "Succeeded")
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+        var final = await client.GetStringAsync($"/ops/jobs/jobs/details/{id}", Token);
+        Assert.Contains("ImportBatch", final);
+        Assert.Contains("data-value=\"100\"", final);
+    }
+
+    [Fact]
+    public async Task Console_assets_accept_repeated_mapping_and_reject_conflicting_web_settings()
+    {
+        await using var app = Build(services => services.AddZStackHangfireConsole());
+        app.MapZStackHangfireDashboard("operator", "/first");
+        app.MapZStackHangfireDashboard("operator", "/second");
+        await using var other = Build(services =>
+        {
+            services.AddZStackHangfireConsole();
+            services.Configure<global::Hangfire.Console.ConsoleOptions>(options => options.PollInterval = 1500);
+        });
+        Assert.Throws<InvalidOperationException>(() => other.MapZStackHangfireDashboard("operator"));
+    }
+
+    public sealed class ProgressState
+    {
+        public TaskCompletionSource Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    public sealed class ProgressJob(ProgressState state, IProgressBarFactory factory) : IHangfireJob
+    {
+        public async Task RunAsync(PerformContext context, CancellationToken cancellationToken)
+        {
+            var bar = factory.Create("ImportBatch");
+            bar.SetValue(37);
+            state.Ready.TrySetResult();
+            await state.Release.Task.WaitAsync(cancellationToken);
+            bar.SetValue(100);
+        }
+    }
+
+    private static WebApplication Build(Action<IServiceCollection>? configure = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -132,6 +224,7 @@ public sealed class DashboardTests
             options.AddPolicy("operator", policy => policy.RequireRole("operator")));
         builder.Services.AddZStackHangfire(_ => new InMemoryStorage())
             .AddZStackRecurringJob<Probe>("probe", "0 0 1 1 *", TimeZoneInfo.Utc);
+        configure?.Invoke(builder.Services);
         var app = builder.Build();
         app.UseRouting();
         app.UseAuthentication();

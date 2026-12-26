@@ -54,6 +54,10 @@ public sealed class Heartbeat(ILogger<Heartbeat> logger) : IHangfireJob
 - 非默认队列要求存储支持 Hangfire 1.8 的 `Job.Queue`。队列名使用小写英文字母、数字、`_` 和 `-`。周期表达式接受五段或带秒的六段，运行精度受调度器轮询影响。所有节点需要能解析登记的时区 ID。
 - 使用注入的客户端和 `IRecurringJobManagerV2.TriggerJob(id)`。每个宿主独立持有存储、过滤器和激活器。避免混用 `AddHangfire`、静态 `BackgroundJob`、`RecurringJob` 或全局 `Use...Storage`。
 
+## 任务进度
+
+需要原生进度条时引用 [ZStack.Hangfire.Console](../ZStack.Hangfire.Console/README.md)，在 `AddZStackHangfire` 后调用 `AddZStackHangfireConsole()`。在任务构造函数中注入 `IProgressBarFactory`，或在 `RunAsync` 中调用 `context.WriteProgressBar()`。仅在执行端和需要展示进度的管理站点启用即可。
+
 ## 配置
 
 ```json
