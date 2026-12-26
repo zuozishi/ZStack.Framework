@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ZStack.Caching",
+  "type": "object",
+  "properties": {
+    "Cache": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "CacheType": {
+          "type": "string",
+          "enum": ["Memory", "Redis"],
+          "description": "可选的后端声明，须与宿主注册入口一致。"
+        },
+        "Prefix": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,128}$",
+          "description": "Redis 必填，建议包含应用、环境和契约版本。"
+        },
+        "LifetimeSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31536000,
+          "default": 300
+        },
+        "SlidingSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31536000,
+          "description": "未配置时不滑动。不得超过 LifetimeSeconds。"
+        }
+      },
+      "if": {
+        "required": ["CacheType"],
+        "properties": { "CacheType": { "const": "Redis" } }
+      },
+      "then": { "required": ["Prefix"] }
+    }
+  }
+}

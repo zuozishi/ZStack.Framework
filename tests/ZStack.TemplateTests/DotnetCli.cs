@@ -31,10 +31,10 @@ internal sealed class DotnetCli(string root)
         }
     }
 
-    public async Task WithServerAsync(string assembly, Func<HttpClient, Task> check)
+    public async Task WithServerAsync(string assembly, Func<HttpClient, Task> check, params string[] options)
     {
-        using var process = Start(root, assembly, "--urls", "http://127.0.0.1:0",
-            "--Logging:LogLevel:Default=Warning", "--Logging:LogLevel:Microsoft.Hosting.Lifetime=Information");
+        using var process = Start(root, [assembly, "--urls", "http://127.0.0.1:0",
+            "--Logging:LogLevel:Default=Warning", "--Logging:LogLevel:Microsoft.Hosting.Lifetime=Information", .. options]);
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
@@ -114,7 +114,9 @@ internal sealed class DotnetCli(string root)
         start.Environment.Remove("Import__BatchSize");
         start.Environment.Remove("Orders__DefaultStatus");
         start.Environment.Remove("ConnectionStrings__Jobs");
+        start.Environment.Remove("ConnectionStrings__Cache");
         foreach (var key in start.Environment.Keys.Where(key =>
+            key.StartsWith("Cache__", StringComparison.OrdinalIgnoreCase) ||
             key.StartsWith("Hangfire__", StringComparison.OrdinalIgnoreCase) ||
             key.StartsWith("QingTuiClient__", StringComparison.OrdinalIgnoreCase)).ToArray())
         {

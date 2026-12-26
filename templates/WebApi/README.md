@@ -6,6 +6,8 @@
 
 进入生成目录，运行 `dotnet test` 后执行 `dotnet run --project src -- --urls http://127.0.0.1:5080`。可访问 `/api/health` 和 `/api/orders/1`。测试使用本机动态端口，无需外部服务。
 
+使用 `--cache memory` 或 `--cache redis` 添加 `GET /api/examples/cache`。Redis 需配置 `Cache__Prefix` 和 `ConnectionStrings__Cache`，详见生成的 `CACHE.md`。
+
 添加 `--qingtui` 可引用 `ZStack.QingTui`。提供 `QingTuiClient` 配置后才注册客户端，无凭据时可直接离线运行。生成后参阅 `QINGTUI.md`。
 
 使用 `--opentelemetry` 可启用请求指标和追踪。访问 `/api/examples/telemetry` 查看 Trace ID。设置 `OTEL_EXPORTER_OTLP_ENDPOINT` 后导出，默认无网络导出。

@@ -8,6 +8,10 @@
       "longName": "directory-config",
       "shortName": "dc"
     },
+    "CacheBackend": {
+      "longName": "cache",
+      "shortName": "ca"
+    },
     "EnableQingTui": {
       "longName": "qingtui",
       "shortName": "qt"

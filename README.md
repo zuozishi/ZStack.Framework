@@ -6,6 +6,8 @@
 |---|---|---|
 | [ZStack.Configuration](src/ZStack.Configuration/README.md) | `builder.AddZStackDirectoryDefaults()` | 按环境合并 JSON 和 INI，补齐宿主缺少的配置键 |
 | [ZStack.AspNetCore](src/ZStack.AspNetCore/README.md) | `services.AddZStackProblemDetails()` | 处理未捕获异常和 MVC 模型验证失败，保留应用返回的状态码与正文 |
+| [ZStack.Caching](src/ZStack.Caching/README.md) | `services.AddZStackMemoryCache(section)` | JSON 快照、绝对与滑动过期、按键合并回源、进程内存缓存 |
+| [ZStack.Caching.Redis](src/ZStack.Caching.Redis/README.md) | `services.AddZStackRedisCache(connection, section)` | 独立前缀和连接，跨宿主共享、原子写入与续期 |
 | [ZStack.OpenTelemetry](src/ZStack.OpenTelemetry/README.md) | `services.AddZStackOpenTelemetry(builder.Configuration)` | 通用宿主的指标、追踪、采样与可选 OTLP 导出 |
 | [ZStack.OpenTelemetry.AspNetCore](src/ZStack.OpenTelemetry.AspNetCore/README.md) | `.AddZStackAspNetCoreInstrumentation()` | Web 入站请求指标和追踪 |
 | [ZStack.SqlSugar](src/ZStack.SqlSugar/README.md) | `services.AddZStackSqlSugar(section)` | 默认库和命名库、仓储、事务、分页、实体审计和慢 SQL 诊断 |
@@ -33,6 +35,8 @@
 | [`zstack-webapi`](templates/WebApi/README.md) | 控制器、健康端点、Problem Details、可执行的 xUnit 测试 | 同上，加 `--directory-config` 启用目录配置 |
 
 两个模板默认生成 `net10.0` 项目。当前版本为本地预览，先按[模板使用说明](templates/README.md)安装本次打包的模板并指定本地还原源。
+
+通过 [`--cache memory` 或 `--cache redis`](templates/README.md#选配通用缓存) 选择通用缓存。默认不启用，独立于任务存储。
 
 两个模板均可通过 `--hangfire` 启用内存 Worker、五分钟心跳和进度条。也可直接使用 `--hangfire-storage redis|postgresql|sqlserver`，按需追加 `--hangfire-serilog`。Web API 支持 `--hangfire-dashboard`，需对接登录和角色。详见[模板选项](templates/README.md#选配-hangfire)。
 
@@ -86,6 +90,19 @@ dotnet run --project samples/WebApi -f net10.0 -- --urls http://127.0.0.1:5080
 | `/api/orders/2` | 404，保留控制器的 NotFound 语义 |
 
 启用异常处理需要同时注册服务和调用 `app.UseExceptionHandler()`。认证、授权、OpenAPI、缓存、日志后端等由宿主选择。测试中的模拟身份仅存在于测试项目中。
+
+## 通用缓存示例与联调
+
+应用显式选择一个后端，并注入 `IZStackCache`。读取结果包含命中标识、值和剩余时间。默认寿命 300 秒，可配置滑动过期。内存后端无需外部服务。
+
+```powershell
+dotnet run --project samples/CacheDemo -c Release -f net10.0
+dotnet test tests/ZStack.Caching.Tests -c Release
+```
+
+使用本机专用 Redis 时，将 `ZSTACK_TEST_CACHE_REDIS_PORT` 设为该实例端口，再执行 `pwsh -NoProfile -File ./eng/verify.ps1`。实库测试使用回环地址、数据库 11 和独立键，覆盖跨宿主读写、前缀隔离、序列化、滑动续期及绝对上限。Redis 示例通过 `Cache__CacheType=Redis` 和 `ConnectionStrings__Cache` 选择后端与连接。
+
+[迁移说明](docs/migration/Caching.md)列出旧版配置转换、切换和回退步骤。参见[配置 Schema](schemas/cache.schema.json)和[示例入口](samples/CacheDemo/Program.cs)。
 
 ## OpenTelemetry 示例与联调
 

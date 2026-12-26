@@ -70,10 +70,13 @@ public sealed class TemplatePackages : IAsyncLifetime
         Assert.True(File.Exists(Path.Combine(output, ".gitignore")));
         var hangfire = switches.Any(option => option.StartsWith("--hangfire", StringComparison.Ordinal));
         var qingTui = switches.Contains("--qingtui");
+        var cache = switches.Contains("--cache") && !switches.Contains("none");
+        Assert.Equal(cache, File.Exists(Path.Combine(output, "CACHE.md")));
         Assert.Equal(hangfire, File.Exists(Path.Combine(output, "HANGFIRE.md")));
         Assert.Equal(qingTui, File.Exists(Path.Combine(output, "QINGTUI.md")));
         var source = template == "zstack-console" ? output : Path.Combine(output, "src");
         var program = await File.ReadAllTextAsync(Path.Combine(source, "Program.cs"), TestContext.Current.CancellationToken);
+        Assert.Equal(cache, program.Contains("IZStackCache", StringComparison.Ordinal));
         Assert.Equal(qingTui, program.Contains("AddZStackQingTui", StringComparison.Ordinal));
         var project = await File.ReadAllTextAsync(Path.Combine(source, name + ".csproj"), TestContext.Current.CancellationToken);
         Assert.Equal(qingTui, project.Contains($"Include=\"ZStack.QingTui\" Version=\"[{Version}]\"", StringComparison.Ordinal));
@@ -127,6 +130,12 @@ public sealed class TemplatePackages : IAsyncLifetime
         if (telemetry)
         {
             packages = packages.Where(p => !p.Name.StartsWith("OpenTelemetry", StringComparison.Ordinal)).ToArray();
+        }
+        if (libraries.Contains("ZStack.Caching.Redis"))
+        {
+            Assert.Contains(packages, p => p.Name.StartsWith("StackExchange.Redis/", StringComparison.Ordinal));
+            packages = packages.Where(p => !p.Name.StartsWith("StackExchange.Redis/", StringComparison.Ordinal) &&
+                !p.Name.StartsWith("Pipelines.Sockets.Unofficial/", StringComparison.Ordinal)).ToArray();
         }
         if (libraries.Contains("ZStack.Hangfire"))
         {

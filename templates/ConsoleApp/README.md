@@ -4,6 +4,8 @@
 
 还原源需包含对应版本的 `ZStack.Configuration` 和 Microsoft.Extensions.Hosting。进入生成目录后运行 `dotnet run -- --Import:BatchSize=250`。默认批量大小为 100，允许范围为 1 到 1000。应用在启动时校验配置，校验失败返回退出码 1。
 
+使用 `--cache memory` 或 `--cache redis` 选择通用缓存。批次示例记录缓存的生成时间。Redis 需配置 `Cache__Prefix` 和 `ConnectionStrings__Cache`，详见生成的 `CACHE.md`。
+
 添加 `--qingtui` 可引用 `ZStack.QingTui`。提供 `QingTuiClient` 配置后才注册客户端，无凭据时可直接离线运行。生成后参阅 `QINGTUI.md`。
 
 使用 `--opentelemetry` 可为导入批次添加指标与追踪。设置 `OTEL_EXPORTER_OTLP_ENDPOINT` 后导出，默认无网络导出。无需 ASP.NET Core 运行时。

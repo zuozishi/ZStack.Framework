@@ -30,6 +30,7 @@ await host.RunAsync();
 ```
 
 - `OTEL_SERVICE_NAME` 优先于 `ServiceName`，未配置时使用宿主应用名。版本回退到入口程序集版本。指标和追踪共用本次注册的实例标识。
+- 默认订阅 `ZStack.Caching` 的 Meter 和 ActivitySource。通用缓存只报告后端、操作和结果，不采集缓存键值、前缀或连接。
 - `SamplingRatio` 控制根追踪的采样比例，范围为 0 到 1，默认 1。子跨度遵循父级的采样决定。指标独立于追踪采样。
 - 已启用 .NET 运行时、HttpClient 指标和 HttpClient 追踪。内置订阅 `SqlSugar`、`ZStack.Messaging.EasyNetQ`、`ZStack.Hangfire` 追踪源。`Metrics` 和 `Traces` 分别添加精确的 Meter 和 ActivitySource 名称，不能包含通配符或重复项。
 - 配置在注册时校验，未知字段和非法配置会被拒绝。修改后重启生效。

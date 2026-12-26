@@ -4,6 +4,10 @@
       "longName": "framework",
       "shortName": "f"
     },
+    "CacheBackend": {
+      "longName": "cache",
+      "shortName": "ca"
+    },
     "EnableQingTui": {
       "longName": "qingtui",
       "shortName": "qt"

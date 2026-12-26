@@ -3,6 +3,12 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using ZStack.Hangfire.AspNetCore;
 #endif
 using ZStack.AspNetCore;
+#if (CacheMemory || CacheRedis)
+using ZStack.Caching;
+#endif
+#if (CacheRedis)
+using ZStack.Caching.Redis;
+#endif
 #if (EnableOpenTelemetry)
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
@@ -20,6 +26,13 @@ using ZStack.QingTui;
 #endif
 
 var builder = OrdersApplication.CreateBuilder(args);
+#if (CacheRedis)
+builder.Services.AddZStackRedisCache(builder.Configuration.GetConnectionString("Cache")
+    ?? throw new InvalidOperationException("请提供 ConnectionStrings__Cache 和 Cache__Prefix。"),
+    builder.Configuration.GetSection("Cache"));
+#elif (CacheMemory)
+builder.Services.AddZStackMemoryCache(builder.Configuration.GetSection("Cache"));
+#endif
 #if (EnableOpenTelemetry)
 const string sourceName = "ZStackWebApi.Example";
 builder.Services.AddZStackOpenTelemetry(builder.Configuration)
@@ -31,6 +44,14 @@ builder.Services.AddZStackOpenTelemetry(builder.Configuration)
 builder.Services.AddBackgroundJobs(builder.Configuration);
 #endif
 var app = OrdersApplication.Build(builder);
+#if (CacheMemory || CacheRedis)
+app.MapGet("/api/examples/cache", async (IZStackCache cache, CancellationToken cancellationToken) =>
+{
+    var generatedAt = await cache.GetOrCreateAsync("example:orders:generated-at",
+        _ => Task.FromResult(DateTimeOffset.UtcNow), cancellationToken: cancellationToken);
+    return Results.Ok(new { generatedAt });
+});
+#endif
 #if (EnableOpenTelemetry)
 using var source = new ActivitySource(sourceName);
 using var meter = new Meter(sourceName);

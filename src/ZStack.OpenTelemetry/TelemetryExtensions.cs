@@ -36,7 +36,7 @@ public static class TelemetryExtensions
             {
                 traces.SetSampler(new ParentBasedSampler(new TraceIdRatioBasedSampler(settings.SamplingRatio)))
                     .AddHttpClientInstrumentation()
-                    .AddSource("SqlSugar", "ZStack.Messaging.EasyNetQ", "ZStack.Hangfire")
+                    .AddSource("SqlSugar", "ZStack.Messaging.EasyNetQ", "ZStack.Hangfire", "ZStack.Caching")
                     .AddProcessor(new HttpPrivacyProcessor());
                 if (settings.Traces.Length > 0)
                 {
@@ -49,7 +49,7 @@ public static class TelemetryExtensions
             })
             .WithMetrics(metrics =>
             {
-                metrics.AddRuntimeInstrumentation().AddHttpClientInstrumentation();
+                metrics.AddRuntimeInstrumentation().AddHttpClientInstrumentation().AddMeter("ZStack.Caching");
                 if (settings.Metrics.Length > 0)
                 {
                     metrics.AddMeter(settings.Metrics);

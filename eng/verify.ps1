@@ -50,7 +50,8 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         $memory = $name -in 'ZStack.OpenTelemetry.Tests', 'HangfireDemo', 'ZStack.Hangfire.Tests', 'ZStack.Hangfire.AspNetCore.Tests', 'ZStack.Hangfire.IntegrationTests'
         $qtRedis = $name -eq 'ZStack.QingTui.Redis' -or 'ZStack.QingTui.Redis' -in $expected
         $qtWeb = $name -eq 'ZStack.QingTui.AspNetCore' -or 'ZStack.QingTui.AspNetCore' -in $expected
-        $redis = $jobRedis -or $qtRedis -or $name -eq 'ZStack.Ids.Redis' -or 'ZStack.Ids.Redis' -in $expected
+        $cacheRedis = $name -eq 'ZStack.Caching.Redis' -or 'ZStack.Caching.Redis' -in $expected
+        $redis = $jobRedis -or $qtRedis -or $cacheRedis -or $name -eq 'ZStack.Ids.Redis' -or 'ZStack.Ids.Redis' -in $expected
         $telemetry = $name -eq 'ZStack.OpenTelemetry' -or 'ZStack.OpenTelemetry' -in $expected
         $telemetryWeb = $name -eq 'ZStack.OpenTelemetry.AspNetCore' -or 'ZStack.OpenTelemetry.AspNetCore' -in $expected
         $messaging = $name -eq 'ZStack.Messaging.EasyNetQ' -or 'ZStack.Messaging.EasyNetQ' -in $expected
@@ -226,7 +227,8 @@ try {
     $projects = ([xml](Get-Content -Raw $solution)).SelectNodes('/Solution/Folder/Project').Path
     $tests = @($projects | Where-Object { $_ -like 'tests/*.csproj' })
     if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
-    $libraries = @('ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore',
+    $libraries = @('ZStack.Caching', 'ZStack.Caching.Redis',
+        'ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore',
         'ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis',
         'ZStack.QingTui', 'ZStack.QingTui.AspNetCore', 'ZStack.QingTui.Redis',
         'ZStack.Messaging.EasyNetQ', 'ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console',
@@ -241,6 +243,14 @@ try {
     $packages = Join-Path $build 'packages'
 
     $rabbit = ![string]::IsNullOrWhiteSpace($env:ZSTACK_TEST_RABBITMQ_PORT)
+    $cachePort = $env:ZSTACK_TEST_CACHE_REDIS_PORT
+    $cacheLive = ![string]::IsNullOrWhiteSpace($cachePort)
+    if ($cacheLive -and ($cachePort -notmatch '^[1-9][0-9]{0,4}$' -or [int]$cachePort -gt 65535)) {
+        throw '请指定本机专用 Redis 的端口号。'
+    }
+    if (!(Test-Json -Json (Get-Content -Raw 'samples/CacheDemo/appsettings.json') -SchemaFile 'schemas/cache.schema.json')) {
+        throw 'CacheDemo 配置与 Schema 不一致。'
+    }
     if (!(Test-Json -Json (Get-Content -Raw 'samples/OpenTelemetryDemo/appsettings.json') -SchemaFile 'schemas/opentelemetry.schema.json')) {
         throw 'OpenTelemetry 示例配置与 Schema 不一致。'
     }
@@ -318,6 +328,10 @@ try {
             throw "$library 的还原结果与本次打包不一致。"
         }
     }
+    Test-ZStackConsumer $build 'ZStack.Caching' $version $targets @()
+    Test-ZStackConsumer $build 'ZStack.Caching.Redis' $version $targets @('ZStack.Caching')
+    Test-ZStackConsumer $build 'CacheDemo' $version $targets @('ZStack.Caching', 'ZStack.Caching.Redis')
+    Test-ZStackConsumer $build 'ZStack.Caching.Tests' $version $targets @('ZStack.Caching', 'ZStack.Caching.Redis')
     Test-ZStackConsumer $build 'Console' $version $targets @('ZStack.Configuration')
     Test-ZStackConsumer $build 'WebApi' $version $targets @('ZStack.AspNetCore')
     Test-ZStackConsumer $build 'ZStack.Configuration.Tests' $version $targets @('ZStack.Configuration')
@@ -326,7 +340,7 @@ try {
     Test-ZStackConsumer $build 'ZStack.OpenTelemetry.AspNetCore' $version $targets @('ZStack.OpenTelemetry')
     Test-ZStackConsumer $build 'OpenTelemetryDemo' $version $targets @('ZStack.OpenTelemetry')
     Test-ZStackConsumer $build 'ZStack.OpenTelemetry.Tests' $version $targets @(
-        'ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore', 'ZStack.SqlSugar',
+        'ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Caching',
         'ZStack.Messaging.EasyNetQ', 'ZStack.Hangfire')
     Test-ZStackConsumer $build 'ZStack.SqlSugar' $version $targets @()
     Test-ZStackConsumer $build 'ZStack.Hangfire' $version $targets @()
@@ -365,6 +379,20 @@ try {
     Invoke-ZStackDotnet build $solution @consumer -c Release --no-restore
 
     foreach ($target in $targets) {
+        $cacheDemo = Join-Path $build "published/CacheDemo/$target"
+        Invoke-ZStackDotnet publish 'samples/CacheDemo/CacheDemo.csproj' @consumer -f $target `
+            -c Release --no-build --no-restore -o $cacheDemo
+        $cacheApp = Join-Path $cacheDemo 'CacheDemo.dll'
+        $output = Invoke-ZStackDotnet $cacheApp '--Cache:CacheType=Memory'
+        if ($output -notcontains 'CacheDemo | Memory loads=1 hit=1 removed=1') {
+            throw "CacheDemo ($target) 内存缓存验证失败。"
+        }
+        if ($cacheLive) {
+            $output = Invoke-ZStackDotnet $cacheApp '--Cache:CacheType=Redis' "--ConnectionStrings:Cache=127.0.0.1:$cachePort,defaultDatabase=11"
+            if ($output -notcontains 'CacheDemo | Redis loads=1 hit=1 removed=1') {
+                throw "CacheDemo ($target) Redis 缓存验证失败。"
+            }
+        }
         $qtDemo = Join-Path $build "published/QingTuiDemo/$target"
         Invoke-ZStackDotnet publish 'samples/QingTuiDemo/QingTuiDemo.csproj' @consumer -f $target `
             -c Release --no-build --no-restore -o $qtDemo
@@ -432,6 +460,10 @@ try {
             $counts = $report.TestRun.ResultSummary.Counters
             if ([int]$counts.executed -lt 1 -or [int]$counts.passed -ne [int]$counts.total) {
                 throw "$name ($target) 存在未执行或未通过的测试。"
+            }
+            if ($name -eq 'ZStack.Caching.Tests' -and $cacheLive) {
+                $cases = $report.TestRun.Results.UnitTestResult.testName -match 'BackendTests.*redis'
+                if (@($cases).Count -lt 4) { throw "$name ($target) 缺少通用缓存 Redis 联调用例。" }
             }
             if ($name -eq 'ZStack.Hangfire.IntegrationTests') {
                 foreach ($provider in 'REDIS', 'POSTGRES', 'SQLSERVER') {

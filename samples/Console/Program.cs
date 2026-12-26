@@ -1,13 +1,19 @@
 #if (Hangfire)
 using Hangfire;
 #endif
-#if (Hangfire || EnableQingTui)
+#if (Hangfire || EnableQingTui || CacheRedis)
 using Microsoft.Extensions.Configuration;
 #endif
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+#if (CacheMemory || CacheRedis)
+using ZStack.Caching;
+#endif
+#if (CacheRedis)
+using ZStack.Caching.Redis;
+#endif
 using ZStack.Configuration;
 #if (EnableOpenTelemetry)
 using System.Diagnostics;
@@ -28,6 +34,13 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 });
 
 builder.AddZStackDirectoryDefaults();
+#if (CacheRedis)
+builder.Services.AddZStackRedisCache(builder.Configuration.GetConnectionString("Cache")
+    ?? throw new InvalidOperationException("请提供 ConnectionStrings__Cache 和 Cache__Prefix。"),
+    builder.Configuration.GetSection("Cache"));
+#elif (CacheMemory)
+builder.Services.AddZStackMemoryCache(builder.Configuration.GetSection("Cache"));
+#endif
 #if (EnableOpenTelemetry)
 const string sourceName = "ZStackConsoleApp.Import";
 builder.Services.AddZStackOpenTelemetry(builder.Configuration)
@@ -88,6 +101,11 @@ try
     meter.CreateCounter<long>("import.batches").Add(1);
 #endif
     var log = host.Services.GetRequiredService<ILogger<Program>>();
+#if (CacheMemory || CacheRedis)
+    var cache = host.Services.GetRequiredService<IZStackCache>();
+    var generatedAt = await cache.GetOrCreateAsync("example:import:generated-at", _ => Task.FromResult(DateTimeOffset.UtcNow));
+    log.LogInformation("缓存生成时间 {GeneratedAt}", generatedAt);
+#endif
     log.LogInformation("每批处理 {BatchSize} 条记录", options.BatchSize);
 #endif
     return 0;

@@ -48,6 +48,34 @@
       "defaultValue": "false",
       "defaultIfOptionWithoutValue": "true"
     },
+    "CacheBackend": {
+      "type": "parameter",
+      "datatype": "choice",
+      "description": "按需添加通用缓存。Redis 需要独立前缀和连接串。",
+      "choices": [
+        {
+          "choice": "none",
+          "description": "不启用缓存"
+        },
+        {
+          "choice": "memory",
+          "description": "宿主内存"
+        },
+        {
+          "choice": "redis",
+          "description": "共享 Redis"
+        }
+      ],
+      "defaultValue": "none"
+    },
+    "CacheMemory": {
+      "type": "computed",
+      "value": "(CacheBackend == \"memory\")"
+    },
+    "CacheRedis": {
+      "type": "computed",
+      "value": "(CacheBackend == \"redis\")"
+    },
     "EnableQingTui": {
       "type": "parameter",
       "datatype": "bool",
@@ -127,6 +155,12 @@
           "condition": "(!DirectoryConfiguration)",
           "exclude": [
             "src/Configuration/**"
+          ]
+        },
+        {
+          "condition": "(!CacheMemory && !CacheRedis)",
+          "exclude": [
+            "CACHE.md"
           ]
         },
         {

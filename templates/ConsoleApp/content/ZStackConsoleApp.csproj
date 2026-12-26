@@ -13,6 +13,11 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="__HOST11__" />
     <!--#endif -->
     <None Update="Configuration/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!--#if (CacheMemory) -->
+    <PackageReference Include="ZStack.Caching" Version="[__ZSTACK__]" />
+    <!--#elseif (CacheRedis) -->
+    <PackageReference Include="ZStack.Caching.Redis" Version="[__ZSTACK__]" />
+    <!--#endif -->
     <!--#if (EnableQingTui) -->
     <PackageReference Include="ZStack.QingTui" Version="[__ZSTACK__]" />
     <!--#endif -->

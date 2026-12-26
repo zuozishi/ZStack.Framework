@@ -8,6 +8,17 @@
 
 目标框架可选 `-f net10.0` 或 `-f net11.0`，默认 `net10.0`。使用 .NET 11 SDK 构建仓库。仅生成 .NET 10 应用时也可使用 .NET 10 SDK。
 
+## 选配通用缓存
+
+给任一模板添加 `--cache memory` 或 `--cache redis`，可同时启用 `--opentelemetry`。默认 `none` 不引入缓存包。Redis 模式需通过 `Cache__Prefix` 和 `ConnectionStrings__Cache` 指定独立的命名空间与连接，选项与 Hangfire 存储相互独立。
+
+```powershell
+dotnet new zstack-console -n Cached.Import --cache memory
+dotnet new zstack-webapi -n Cached.Orders --cache redis --opentelemetry
+```
+
+Console 批次示例记录缓存的生成时间。Web API 的 `GET /api/examples/cache` 返回生成时间，过期前重复请求应返回相同的值。详见 [CACHE.md](Caching/CACHE.md)。
+
 ## 选配轻推
 
 给任一模板添加 `--qingtui` 即可引入对应版本的 `ZStack.QingTui` 核心包。默认关闭，可与目录配置和 Hangfire 选项组合。

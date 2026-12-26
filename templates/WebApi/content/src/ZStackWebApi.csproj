@@ -11,6 +11,11 @@
     <Content Update="Configuration/**/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Configuration/**/*.ini" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!--#endif -->
+    <!--#if (CacheMemory) -->
+    <PackageReference Include="ZStack.Caching" Version="[__ZSTACK__]" />
+    <!--#elseif (CacheRedis) -->
+    <PackageReference Include="ZStack.Caching.Redis" Version="[__ZSTACK__]" />
+    <!--#endif -->
     <!--#if (EnableQingTui) -->
     <PackageReference Include="ZStack.QingTui" Version="[__ZSTACK__]" />
     <!--#endif -->

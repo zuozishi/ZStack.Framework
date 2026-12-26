@@ -153,6 +153,57 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
         }
     }
 
+    [Theory]
+    [InlineData("memory", false)]
+    [InlineData("redis", false)]
+    [InlineData("memory", true)]
+    [InlineData("redis", true)]
+    public async Task CacheIsOptInAndUsesSelectedBackend(string backend, bool web)
+    {
+        var name = (web ? "Orders." : "Import.") + backend;
+        var directory = await packages.GenerateAsync(web ? "zstack-webapi" : "zstack-console",
+            name, false, "--cache", backend, "--opentelemetry");
+        List<string> expected = [web ? "ZStack.AspNetCore" : "ZStack.Configuration", "ZStack.Caching", "ZStack.OpenTelemetry"];
+        if (web)
+        {
+            expected.Add("ZStack.OpenTelemetry.AspNetCore");
+        }
+        if (backend == "redis")
+        {
+            expected.Add("ZStack.Caching.Redis");
+        }
+        packages.CheckReferences(web ? Path.Combine(directory, "src") : directory, [.. expected]);
+        var output = Path.Combine(directory, "published");
+        await packages.Dotnet.RunAsync(directory, "publish", web ? "src" : ".", "-c", "Release", "--no-restore", "-o", output);
+        var app = Path.Combine(output, name + ".dll");
+        List<string> options = [];
+        if (backend == "redis")
+        {
+            var input = Environment.GetEnvironmentVariable("ZSTACK_TEST_CACHE_REDIS_PORT");
+            if (string.IsNullOrWhiteSpace(input))
+            {
+                return;
+            }
+            Assert.True(int.TryParse(input, out var port) && port is > 0 and <= 65535);
+            options.Add($"--ConnectionStrings:Cache=127.0.0.1:{port},defaultDatabase=11");
+            options.Add($"--Cache:Prefix=template-{Guid.NewGuid():N}");
+        }
+        if (!web)
+        {
+            var log = await packages.Dotnet.RunAsync(directory, [app, "--Logging:Console:FormatterName=json", .. options]);
+            Assert.Contains("GeneratedAt", log);
+            Assert.Equal(100, ReadBatchSize(log));
+            return;
+        }
+        await packages.Dotnet.WithServerAsync(app, async client =>
+        {
+            const string route = "/api/examples/cache";
+            var first = await client.GetFromJsonAsync<JsonElement>(route, Token);
+            var next = await client.GetFromJsonAsync<JsonElement>(route, Token);
+            Assert.Equal(first.GetProperty("generatedAt").GetDateTimeOffset(), next.GetProperty("generatedAt").GetDateTimeOffset());
+        }, [.. options]);
+    }
+
     private static string[] JobOptions(string storage, bool serilog, bool dashboard = false)
     {
         List<string> args = [];
