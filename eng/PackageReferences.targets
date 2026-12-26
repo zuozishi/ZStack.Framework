@@ -28,6 +28,9 @@
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.SqlServer'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.Console'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.AspNetCore'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Serialization.Json'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore.Json'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.SqlSugar.Caching'))" />
     <ProjectReference Remove="@(_Library)" />
     <PackageVersion Include="@(_Library->'%(Filename)')" Version="[$(Version)]" />
     <PackageReference Include="@(_Library->'%(Filename)')" />

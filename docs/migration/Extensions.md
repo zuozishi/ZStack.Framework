@@ -61,6 +61,7 @@ sealed class Setting
 | `UrlEncode` / `UrlDecode` | URI 组成部分用 `Uri.EscapeDataString` / `Uri.UnescapeDataString`。需保留旧表单里的加号和空格语义时使用 `System.Web.HttpUtility.UrlEncode` / `UrlDecode` |
 | `TryToJsonObject` / `TryToJsonArray` / `TryToJsonValue` | 名称保留。无效文本、重复键、空值、JSON null 和节点类型错误均返回 false，输出 null。需要抛异常时直接使用 `JsonNode.Parse` 并检查根节点类型 |
 | `ToJson` / `FromJson<T>` | 使用 `JsonSerializer.Serialize` / `Deserialize<T>`。显式传入缩进、名称策略和契约选项，旧版默认缩进与宽松转义需单独核对 |
+| `DateTimeConverter` 和时间戳转换器 | 引用 [ZStack.Serialization.Json](Serialization.Json.md)，在每份 `JsonSerializerOptions` 上配置格式或时间戳单位。Web 选装 [ZStack.AspNetCore.Json](../../src/ZStack.AspNetCore.Json/README.md) |
 | `IsValidMobile` / `IsValidEmail` / `IsValidIdCard` | 保留字符串扩展，删除重复静态入口。手机号限 11 位 ASCII 数字且以 13 至 19 开头。邮箱限单一裸地址和带点域名。18 位证件号检查字符、出生日期和校验位，兼容 x/X，修复数字校验位与字符比较问题。格式符合不代表身份真实 |
 | `HasImplementedRawGeneric` | 开放泛型定义检查类型本身、基类和接口。其他目标按 `Type.IsAssignableFrom` 处理，接收者为 null 时返回 false |
 | `GetRealReturnType` / `IsAsync` | 前者解开一层 `Task` 或 `ValueTask`，无结果返回 `typeof(void)`。旧版通过名称前缀推断异步的方法未保留。若只需知道是否返回上述任务类型，可比较 `method.ReturnType != method.GetRealReturnType()` |

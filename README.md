@@ -12,12 +12,15 @@
 | [ZStack.AspNetCore.OpenApi](src/ZStack.AspNetCore.OpenApi/README.md) | `AddZStackOpenApi()`、`MapZStackOpenApi()` | 按分组生成 JSON 文档，默认仅开发环境可用 |
 | [ZStack.AspNetCore.Scalar](src/ZStack.AspNetCore.Scalar/README.md) | `app.MapZStackScalar()` | 提供交互文档，沿用 OpenAPI 的分组、环境和授权策略 |
 | [ZStack.Extensions](src/ZStack.Extensions/README.md) | `using ZStack.Extensions;` | 对象差异、日期和数值转换、查询参数、JSON 与集合工具，无额外包依赖 |
+| [ZStack.Serialization.Json](src/ZStack.Serialization.Json/README.md) | `options.UseZStackJson(configure)` | 固定日期格式、Unix 秒和毫秒，支持 DateTime 与 DateTimeOffset |
+| [ZStack.AspNetCore.Json](src/ZStack.AspNetCore.Json/README.md) | `services.AddZStackJson(configure)` | 在 MVC 和 Minimal API 共用时间约定，保留两套 JSON 选项 |
 | [ZStack.Caching](src/ZStack.Caching/README.md) | `services.AddZStackMemoryCache(section)` | JSON 快照、过期策略、回源合并、内存缓存和键搜索 |
 | [ZStack.Caching.Redis](src/ZStack.Caching.Redis/README.md) | `services.AddZStackRedisCache(connection, section)` | 独立前缀和连接，跨宿主共享、原子写入与续期、游标扫描 |
 | [ZStack.Logging.Serilog](src/ZStack.Logging.Serilog/README.md) | `services.AddZStackSerilog(builder.Configuration)` | 结构化控制台与文件日志、敏感字段脱敏、追踪关联 |
 | [ZStack.OpenTelemetry](src/ZStack.OpenTelemetry/README.md) | `services.AddZStackOpenTelemetry(builder.Configuration)` | 通用宿主的指标、追踪、采样与可选 OTLP 导出 |
 | [ZStack.OpenTelemetry.AspNetCore](src/ZStack.OpenTelemetry.AspNetCore/README.md) | `.AddZStackAspNetCoreInstrumentation()` | Web 入站请求指标和追踪 |
 | [ZStack.SqlSugar](src/ZStack.SqlSugar/README.md) | `services.AddZStackSqlSugar(section)` | 默认库和命名库、仓储、事务、分页、实体审计和慢 SQL 诊断 |
+| [ZStack.SqlSugar.Caching](src/ZStack.SqlSugar.Caching/README.md) | `services.AddZStackSqlSugarQueryCache("orders-v1")` | 将 WithCache 查询接入通用内存缓存或 Redis，按数据源失效 |
 | [ZStack.Hangfire](src/ZStack.Hangfire/README.md) | `services.AddZStackHangfire(factory, section)` | 立即、延迟和周期任务，按需启用执行服务器 |
 | [ZStack.Hangfire.Redis](src/ZStack.Hangfire.Redis/README.md) | `services.AddZStackHangfireRedis(connection, section)` | Redis 任务存储、宿主专用连接与键前缀 |
 | [ZStack.Hangfire.PostgreSql](src/ZStack.Hangfire.PostgreSql/README.md) | `services.AddZStackHangfirePostgreSql(connection, section)` | PostgreSQL 任务存储、独立 Schema 和按需建表 |
@@ -150,6 +153,22 @@ dotnet run --project samples/ExtensionsDemo -f net11.0
 
 [示例](samples/ExtensionsDemo/Program.cs) 先用 `before.Diff(after)` 预览状态变化，再显式回写。被忽略的主键不会被覆盖，内容相同的数组按 JSON 结构比较。旧代码的命名空间、时区与原生替代写法见 [Extensions 迁移说明](docs/migration/Extensions.md)。
 
+## JSON 时间示例
+
+独立使用时在自己的 `JsonSerializerOptions` 上调用 `UseZStackJson`。Web 应用引用 `ZStack.AspNetCore.Json` 即可配置 MVC 和 Minimal API，宿主之间互不影响。
+
+```csharp
+builder.Services.AddZStackJson(json => json.UnixTimeUnit = UnixTimeUnit.Milliseconds);
+```
+
+运行 [JsonDemo](samples/JsonDemo/Program.cs) 后，分别向 `/minimal` 和 `/mvc` 发送 `POST` 请求。指定 `Content-Type: application/json` 和正文 `{"id":7,"scheduledAt":"1250","deliveredAt":null}`，两处都返回数字 `1250`，代表 UTC 纪元后 1.25 秒。
+
+```sh
+dotnet run --project samples/JsonDemo -f net10.0 -- --environment Development --urls http://127.0.0.1:5080
+```
+
+示例通过[文档转换器](samples/JsonDemo/TimeSchemaTransformer.cs)在 [OpenAPI](http://127.0.0.1:5080/openapi/default.json) 标注整数类型与单位。单独使用 JSON 包无需 OpenAPI。切换原来的日期格式、未指定时区和时间戳属性前，请核对[迁移说明](docs/migration/Serialization.Json.md)。
+
 ## 通用缓存示例与联调
 
 应用显式选择一个后端，并注入 `IZStackCache`。读取结果包含命中标识、值和剩余时间。默认寿命 300 秒，可配置滑动过期。内存后端无需外部服务。
@@ -252,6 +271,18 @@ dotnet run --project samples/SqlSugarDemo -f net11.0
 ```
 
 [配置 Schema](schemas/sqlsugar.schema.json) 描述运行时字段。[迁移说明](docs/migration/SqlSugar.md) 覆盖数据库驱动、租户路由、事务、缓存、发号、自动赋值与回退。每个库可单独开启对象写入规则和慢命令日志。两个项目模板默认均不引入 SqlSugar。
+
+### SqlSugar 查询缓存
+
+默认 `WithCache` 使用进程内缓存。选装 `ZStack.SqlSugar.Caching` 后，在已注册 SqlSugar 和通用缓存的宿主显式调用 `AddZStackSqlSugarQueryCache("orders-v1")`。未使用 `WithCache` 的查询继续直接访问数据库。使用事务时在成功提交后调用 `await db.InvalidateQueryCacheAsync(ct)`。共享 Redis 的应用请先核对[数据源、前缀与权限隔离](docs/migration/SqlSugar.Caching.md)。
+
+[SqlSugarCacheDemo](samples/SqlSugarCacheDemo/Program.cs) 使用只读 SQLite 查询，并将通用缓存中的时间保存为 Unix 毫秒。三次查询分别演示首次读取、跨作用域命中和失效后重新读取，预期 `queries=3 commands=2 order=7`。
+
+```powershell
+dotnet run --project samples/SqlSugarCacheDemo -c Release -f net10.0
+# 仅在已设置 ZSTACK_TEST_CACHE_REDIS_PORT 指向本机专用实例后运行
+dotnet run --project samples/SqlSugarCacheDemo -c Release -f net11.0 -- --redis
+```
 
 ## 数据库部署工具
 

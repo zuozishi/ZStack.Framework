@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/ZStack.SqlSugar.Caching/ZStack.SqlSugar.Caching.csproj" />
+    <ProjectReference Include="../../src/ZStack.Caching.Redis/ZStack.Caching.Redis.csproj" />
+    <ProjectReference Include="../../src/ZStack.Serialization.Json/ZStack.Serialization.Json.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <None Include="../SqlSugarDemo/appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

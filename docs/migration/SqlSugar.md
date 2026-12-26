@@ -117,7 +117,7 @@ await sales.ExecuteInTransactionAsync(async (client, token) =>
 
 `sources` 是作用域内注入的 `ISqlSugarService`。同一作用域、同一数据源的仓储会参与上述事务。操作失败或提交前取消会回滚。禁止嵌套调用该方法，多个数据源之间不会自动建立分布式事务。提交结果因通信中断而不确定时，先按业务幂等键核对结果。
 
-- 仅 `WithCache` 查询使用进程内结果缓存。事务中绕过共享缓存，提交后由应用处理旧缓存失效。按不同用户或权限过滤的结果应避免共享缓存。
+- 仅 `WithCache` 查询使用结果缓存，默认在进程内共享。选装 [ZStack.SqlSugar.Caching](SqlSugar.Caching.md) 可接入通用内存缓存或 Redis。事务中绕过共享缓存，提交后由应用处理旧缓存失效。按不同用户或权限过滤的结果应避免共享缓存。
 - 默认诊断只记录逻辑库名、操作类型、结果与耗时。日志类别 `ZStack.SqlSugar.Command`，追踪源 `SqlSugar`。若回调替换 AOP 或另行记录驱动异常，需重新验证脱敏。
 - [回归测试](../../tests/ZStack.SqlSugar.Tests) 覆盖首次解析、失败重试、事务、多宿主与多库隔离、缓存、实体映射、分页与诊断。应用仍需对实际驱动验证事务隔离级别、字段精度和排序规则。
 

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/ZStack.SqlSugar.Caching/ZStack.SqlSugar.Caching.csproj" />
+    <ProjectReference Include="../../src/ZStack.Caching.Redis/ZStack.Caching.Redis.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+</Project>

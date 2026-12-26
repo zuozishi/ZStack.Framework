@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>让 SqlSugar 的 WithCache 使用宿主选择的 ZStack 通用缓存，按数据源隔离并支持提交后失效。</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ZStack.SqlSugar/ZStack.SqlSugar.csproj" />
+    <ProjectReference Include="../ZStack.Caching/ZStack.Caching.csproj" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

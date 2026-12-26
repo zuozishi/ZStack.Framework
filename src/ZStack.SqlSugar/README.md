@@ -134,6 +134,8 @@ await db.ExecuteInTransactionAsync(async (client, ct) =>
 
 启动时校验配置，配置变更需重启。启动和首次取库不会建库、改表或播种。自动赋值按数据源启用，框架不会配置全局雪花发号器。发布时可单独使用 `ZStack.Database.Deploy` 工具（`zstack-db`）执行版本化 CodeFirst 建表和 SQL。部署驱动只随工具安装，应用仍自行选用运行时驱动。
 
-查询缓存需要显式调用 `WithCache`，同一宿主的同一数据源共享进程内缓存。本地事务中的查询绕过共享缓存，未提交的数据不会写入缓存。提交后由应用负责缓存失效管理。
+查询缓存需要显式调用 `WithCache`。默认在同一宿主的同一数据源共享进程内缓存。本地事务中的查询绕过共享缓存，未提交的数据不会写入缓存。提交后由应用负责缓存失效管理。
+
+若需让结果使用通用内存缓存或 Redis，另装 `ZStack.SqlSugar.Caching`，注册通用缓存后调用 `services.AddZStackSqlSugarQueryCache("orders-v1")`。启用此适配器后，提交成功再执行 `await db.InvalidateQueryCacheAsync(ct)`，使当前作用域和数据源的查询缓存失效。反射元数据仍在本机。
 
 命令日志类别为 `ZStack.SqlSugar.Command`，追踪源为 `SqlSugar`。模块只记录操作类型、逻辑库名、耗时、结果和慢命令阈值。驱动异常会传回调用方，应用自定义日志和异常响应需单独控制敏感字段。

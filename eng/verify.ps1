@@ -33,7 +33,8 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         ConvertFrom-Json -AsHashtable
     foreach ($target in $targets) {
         $dependencies = $assets.targets[$target]
-        if ($name -in 'ZStack.Extensions', 'ExtensionsDemo', 'ZStack.Exceptions' -and $dependencies.Count -ne $expected.Count) {
+        if ($name -in 'ZStack.Extensions', 'ExtensionsDemo', 'ZStack.Exceptions', 'ZStack.Serialization.Json',
+            'ZStack.AspNetCore.Json' -and $dependencies.Count -ne $expected.Count) {
             throw "$name ($target) 应仅依赖 .NET 运行库和显式选择的 ZStack 包。"
         }
         foreach ($library in $expected) {
@@ -59,6 +60,7 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         $telemetry = $name -eq 'ZStack.OpenTelemetry' -or 'ZStack.OpenTelemetry' -in $expected
         $telemetryWeb = $name -eq 'ZStack.OpenTelemetry.AspNetCore' -or 'ZStack.OpenTelemetry.AspNetCore' -in $expected
         $openApi = $name -eq 'ZStack.AspNetCore.OpenApi' -or 'ZStack.AspNetCore.OpenApi' -in $expected
+        $jsonWeb = $name -eq 'ZStack.AspNetCore.Json' -or 'ZStack.AspNetCore.Json' -in $expected
         $scalar = $name -eq 'ZStack.AspNetCore.Scalar' -or 'ZStack.AspNetCore.Scalar' -in $expected
         $messaging = $name -eq 'ZStack.Messaging.EasyNetQ' -or 'ZStack.Messaging.EasyNetQ' -in $expected
         $sql = $tool -or 'ZStack.SqlSugar' -in $expected -or $name -in 'ZStack.SqlSugar', 'DeploymentModels'
@@ -84,7 +86,8 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
                 !($name -eq 'ZStack.Database.Deploy.Tests' -and $_ -like 'ZStack.Database.Deploy/*')
         }
         $sqlite = @($dependencies.Keys | Where-Object { $_ -like 'Microsoft.Data.Sqlite/*' }).Count -gt 0
-        if ($sqlite -ne ($tool -or 'ZStack.SqlSugar' -in $expected)) {
+        $needsSqlite = $tool -or ('ZStack.SqlSugar' -in $expected -and $name -ne 'ZStack.SqlSugar.Caching')
+        if ($sqlite -ne $needsSqlite) {
             throw "$name ($target) 的 SQLite 驱动依赖与预期不符。"
         }
         $hasRedis = @($dependencies.Keys | Where-Object { $_ -like 'StackExchange.Redis/*' }).Count -gt 0
@@ -120,7 +123,7 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         }
         if ($extra) { throw "$name ($target) 引入了额外依赖 $extra" }
         $frameworks = $assets.project.frameworks[$target].frameworkReferences.Keys
-        if (!$openApi -and !$telemetryWeb -and !$dashboard -and !$qtWeb -and
+        if (!$jsonWeb -and !$openApi -and !$telemetryWeb -and !$dashboard -and !$qtWeb -and
             'ZStack.AspNetCore' -notin $expected -and 'Microsoft.AspNetCore.App' -in $frameworks) {
             throw "$name ($target) 不应依赖 Web 运行时"
         }
@@ -242,6 +245,7 @@ try {
     if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
     $libraries = @('ZStack.Caching', 'ZStack.Caching.Redis', 'ZStack.Logging.Serilog',
         'ZStack.Extensions', 'ZStack.AspNetCore.OpenApi', 'ZStack.AspNetCore.Scalar',
+        'ZStack.Serialization.Json', 'ZStack.AspNetCore.Json', 'ZStack.SqlSugar.Caching',
         'ZStack.Exceptions', 'ZStack.AspNetCore.Exceptions', 'ZStack.AspNetCore.UnifyResult',
         'ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore',
         'ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis',
@@ -359,6 +363,12 @@ try {
     Test-ZStackConsumer $build 'ZStack.Extensions' $version $targets @()
     Test-ZStackConsumer $build 'ExtensionsDemo' $version $targets @('ZStack.Extensions')
     Test-ZStackConsumer $build 'ZStack.Extensions.Tests' $version $targets @('ZStack.Extensions')
+    Test-ZStackConsumer $build 'ZStack.Serialization.Json' $version $targets @()
+    Test-ZStackConsumer $build 'ZStack.Serialization.Json.Tests' $version $targets @('ZStack.Serialization.Json')
+    Test-ZStackConsumer $build 'ZStack.AspNetCore.Json' $version $targets @('ZStack.Serialization.Json')
+    $json = @('ZStack.Serialization.Json', 'ZStack.AspNetCore.Json', 'ZStack.AspNetCore.OpenApi')
+    Test-ZStackConsumer $build 'JsonDemo' $version $targets $json
+    Test-ZStackConsumer $build 'ZStack.AspNetCore.Json.Tests' $version $targets ($json + 'ZStack.AspNetCore' + 'ZStack.AspNetCore.UnifyResult')
     Test-ZStackConsumer $build 'ZStack.AspNetCore.OpenApi' $version $targets @()
     Test-ZStackConsumer $build 'ZStack.AspNetCore.Scalar' $version $targets @('ZStack.AspNetCore.OpenApi')
     $docs = @('ZStack.AspNetCore.OpenApi', 'ZStack.AspNetCore.Scalar')
@@ -386,6 +396,10 @@ try {
         'ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Caching',
         'ZStack.Messaging.EasyNetQ', 'ZStack.Hangfire')
     Test-ZStackConsumer $build 'ZStack.SqlSugar' $version $targets @()
+    Test-ZStackConsumer $build 'ZStack.SqlSugar.Caching' $version $targets @('ZStack.SqlSugar', 'ZStack.Caching')
+    $queries = @('ZStack.SqlSugar', 'ZStack.Caching', 'ZStack.SqlSugar.Caching', 'ZStack.Caching.Redis')
+    Test-ZStackConsumer $build 'ZStack.SqlSugar.Caching.Tests' $version $targets $queries
+    Test-ZStackConsumer $build 'SqlSugarCacheDemo' $version $targets ($queries + 'ZStack.Serialization.Json')
     Test-ZStackConsumer $build 'ZStack.Hangfire' $version $targets @()
     Test-ZStackConsumer $build 'ZStack.Hangfire.SqlServer' $version $targets @('ZStack.Hangfire')
     Test-ZStackConsumer $build 'ZStack.Hangfire.Console' $version $targets @('ZStack.Hangfire')
@@ -460,6 +474,9 @@ try {
         if ($lines -notcontains 'ExtensionsDemo | id=7 status=1 q=a%20b size=1.5 KiB') {
             throw "ExtensionsDemo ($target) 更新、编码或格式化结果异常。"
         }
+        $jsonDemo = Join-Path $build "published/JsonDemo/$target"
+        Invoke-ZStackDotnet publish 'samples/JsonDemo/JsonDemo.csproj' @consumer -f $target `
+            --no-build --no-restore -c Release -o $jsonDemo
         $resultsDemo = Join-Path $build "published/ApiResultsDemo/$target"
         Invoke-ZStackDotnet publish 'samples/ApiResultsDemo/ApiResultsDemo.csproj' @consumer -f $target `
             --no-build --no-restore -c Release -o $resultsDemo
@@ -503,6 +520,20 @@ try {
         if ($output -notcontains 'Main | page=2/2 total=3 order=3 status=shipped') {
             throw "SqlSugarDemo ($target) 查询结果不符。"
         }
+        $queryDemo = Join-Path $build "published/SqlSugarCacheDemo/$target"
+        Invoke-ZStackDotnet publish 'samples/SqlSugarCacheDemo/SqlSugarCacheDemo.csproj' @consumer -f $target `
+            --no-build --no-restore -c Release -o $queryDemo
+        $queryApp = Join-Path $queryDemo 'SqlSugarCacheDemo.dll'
+        $output = Invoke-ZStackDotnet $queryApp
+        if ($output -notcontains 'SqlSugarCacheDemo | Memory queries=3 commands=2 order=7') {
+            throw "SqlSugarCacheDemo ($target) 内存缓存命中或失效失败。"
+        }
+        if ($cacheLive) {
+            $output = Invoke-ZStackDotnet $queryApp '--redis'
+            if ($output -notcontains 'SqlSugarCacheDemo | Redis queries=3 commands=2 order=7') {
+                throw "SqlSugarCacheDemo ($target) Redis 缓存命中或失效失败。"
+            }
+        }
     }
 
     foreach ($project in $tests) {
@@ -541,6 +572,17 @@ try {
                 foreach ($entry in 'EventBusConsole', 'EventBusWebApi') {
                     if (!($cases -match "$entry.*Offline") -or ($rabbit -and !($cases -match "$entry.*RabbitMqLive"))) {
                         throw "$name ($target) 未执行 $entry 要求的离线或 RabbitMQ 联调用例。"
+                    }
+                }
+            }
+            if ($name -eq 'ZStack.SqlSugar.Caching.Tests') {
+                $cases = $report.TestRun.Results.UnitTestResult.testName
+                $backends = if ($cacheLive) { 'memory', 'redis' } else { 'memory' }
+                foreach ($backend in $backends) {
+                    $executed = $cases -match "CacheTests.*`"$backend`""
+                    if (@($executed).Count -lt 7 -or !($executed -match 'OnlyMatchingRedisHostsShareResultsAndInvalidation') -or
+                        !($executed -match 'LateLoadCannotRepublishOldDataAfterInvalidation')) {
+                        throw "$name ($target) 缺少 $backend 查询缓存共享或失效测试。"
                     }
                 }
             }

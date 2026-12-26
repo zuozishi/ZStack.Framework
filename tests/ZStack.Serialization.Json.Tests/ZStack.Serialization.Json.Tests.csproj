@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/ZStack.Serialization.Json/ZStack.Serialization.Json.csproj" />
+  </ItemGroup>
+</Project>
