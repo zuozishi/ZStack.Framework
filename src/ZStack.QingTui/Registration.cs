@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using ZStack.Caching;
 
 namespace ZStack.QingTui;
 
@@ -88,7 +89,14 @@ public static class QingTuiServiceExtensions
             });
         }
 
-        services.TryAddSingleton<IQingTuiCredentialStore, MemoryCredentialStore>();
+        services.TryAddSingleton<IQingTuiCredentialStore>(provider =>
+        {
+            // 进程内互斥只适用于内存后端。Redis 必须显式提供共享密钥和跨实例协调。
+            var cache = provider.GetService<IZStackCache>();
+            return cache?.IsMemoryCache() == true
+                ? new MemoryCredentialStore(cache, provider.GetService<TimeProvider>())
+                : new MemoryCredentialStore();
+        });
         if (httpClientFactory is null)
             services.AddSingleton<DefaultTransport>();
         services.AddSingleton<IQingTuiClientService>(provider =>

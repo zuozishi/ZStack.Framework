@@ -5,6 +5,8 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
+using ZStack.Caching;
+using ZStack.Caching.Redis;
 
 namespace ZStack.QingTui.Redis.Tests;
 
@@ -37,12 +39,56 @@ public sealed class CredentialStoreTests
         Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IQingTuiClientService>());
     }
 
+    [Fact]
+    public void CacheRegistrationRequiresSharedKeyAndRedisBackend()
+    {
+        var services = new ServiceCollection();
+        Assert.Throws<ArgumentException>(() => services.AddZStackQingTuiRedis(new byte[31]));
+        Assert.Empty(services);
+        services.AddZStackQingTuiRedis(new byte[32])
+            .AddZStackMemoryCache()
+            .AddZStackQingTui(o => o.Clients.Add(new() { AppId = "a", Secret = "mock" }));
+        using var host = services.BuildServiceProvider();
+        Assert.Throws<InvalidOperationException>(() => host.GetRequiredService<IQingTuiClientService>());
+    }
+
+    [Fact]
+    public async Task RedisCacheWithoutCredentialRegistrationNeverReceivesTokens()
+    {
+        using var http = new HttpClient(new TokenHandler());
+        // 未提供连接。普通 Redis 缓存没有跨实例凭据授权，轻推保持进程内存储。
+        using var host = new ServiceCollection().AddZStackRedisCache(configure: o => o.Prefix = "unrelated")
+            .AddZStackQingTui(o => o.Clients.Add(new() { AppId = "a", Secret = "mock" }), _ => http)
+            .BuildServiceProvider();
+        var app = host.GetRequiredService<IQingTuiClientService>().Get("a");
+        Assert.Equal("old", await app.GetAccessTokenAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task MissingRedisConnectionFailsWithoutIssuingOrFallingBack()
+    {
+        var handler = new TokenHandler();
+        using var http = new HttpClient(handler);
+        using var host = new ServiceCollection().AddZStackQingTuiRedis(new byte[32])
+            .AddZStackQingTui(o => o.Clients.Add(new() { AppId = "a", Secret = "mock" }), _ => http)
+            .AddZStackRedisCache(configure: o => o.Prefix = "private-prefix")
+            .BuildServiceProvider();
+        var app = host.GetRequiredService<IQingTuiClientService>().Get("a");
+        var failure = await Assert.ThrowsAsync<QingTuiException>(() =>
+            app.GetAccessTokenAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(QingTuiFailure.Credentials, failure.Failure);
+        Assert.DoesNotContain("private-prefix", failure.ToString());
+        Assert.Equal(0, handler.Access);
+    }
+
     public static TheoryData<string> Scenarios()
     {
         var cases = new TheoryData<string> { "local-only" };
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ZSTACK_TEST_QINGTUI_REDIS_PORT")))
         {
             cases.Add("redis-shared");
+            cases.Add("redis-cache");
+            cases.Add("redis-cache-isolation");
             cases.Add("redis-lock-loss");
             cases.Add("redis-encrypted");
             cases.Add("redis-rollback");
@@ -69,17 +115,19 @@ public sealed class CredentialStoreTests
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         var ct = timeout.Token;
+        const int index = 12;
         var config = new ConfigurationOptions
         {
             EndPoints = { new IPEndPoint(IPAddress.Loopback, port) },
+            DefaultDatabase = index,
             ConnectRetry = 1,
             ConnectTimeout = 3000
         };
         using var first = await ConnectionMultiplexer.ConnectAsync(config).WaitAsync(ct);
         using var second = await ConnectionMultiplexer.ConnectAsync(config).WaitAsync(ct);
         var key = RandomNumberGenerator.GetBytes(32);
-        var prefix = "zstack_test_qt:" + Guid.NewGuid().ToString("N");
-        const int index = 12;
+        var prefix = (scenario.StartsWith("redis-cache", StringComparison.Ordinal) ? "test-qt-" : "zstack_test_qt:")
+            + Guid.NewGuid().ToString("N");
         var db = first.GetDatabase(index);
         var store = new RedisQingTuiCredentialStore(first, prefix, key, index);
         var valueName = prefix + ":qt:{record}";
@@ -96,13 +144,14 @@ public sealed class CredentialStoreTests
         var spans = new ConcurrentQueue<Activity>();
         using var listener = new ActivityListener
         {
-            ShouldListenTo = source => source.Name is "ZStack.QingTui" or "ZStack.QingTui.Redis",
+            ShouldListenTo = source => source.Name is "ZStack.QingTui" or "ZStack.QingTui.Redis"
+                || (scenario == "redis-cache" && source.Name == "ZStack.Caching"),
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
             ActivityStopped = spans.Enqueue
         };
         ActivitySource.AddActivityListener(listener);
 
-        if (scenario == "redis-shared")
+        if (scenario is "redis-shared" or "redis-cache")
         {
             var handler = new TokenHandler();
             using var http = new HttpClient(handler);
@@ -130,10 +179,82 @@ public sealed class CredentialStoreTests
                     parent.SpanId == span.ParentSpanId && parent.TraceId == span.TraceId);
             });
 
-            ServiceProvider Host(IConnectionMultiplexer connection) => new ServiceCollection()
-                .AddSingleton(connection)
-                .AddZStackQingTui(o => o.Clients.Add(new() { AppId = "app", Secret = "fake" }), _ => http)
-                .AddZStackQingTuiRedis(prefix, key, index).BuildServiceProvider();
+            if (scenario == "redis-cache")
+            {
+                Assert.Null(hostB.GetService<IConnectionMultiplexer>());
+                Assert.Same(first, hostA.GetService<IConnectionMultiplexer>());
+                var io = spans.Where(s => s.Source.Name == "ZStack.Caching").ToArray();
+                Assert.Equal(3, io.Count(s => s.OperationName == "cache.set"));
+                Assert.Contains(io, s => Equals("hit", s.GetTagItem("cache.result")));
+                Assert.All(io, span =>
+                {
+                    Assert.Contains(stores, parent => parent.SpanId == span.ParentSpanId);
+                    Assert.Equal("redis", span.GetTagItem("cache.backend"));
+                    Assert.Equal(3, span.TagObjects.Count());
+                    Assert.DoesNotContain(prefix, string.Join(",", span.Tags));
+                });
+                var ordinary = hostB.GetRequiredService<IZStackCache>();
+                Assert.Empty(await ordinary.SearchKeysAsync("*", cancellationToken: ct));
+                await ordinary.SetAsync("example", 7, cancellationToken: ct);
+                Assert.Equal(7, (await hostA.GetRequiredService<IZStackCache>().GetAsync<int>("example", ct)).Value);
+            }
+
+            ServiceProvider Host(IConnectionMultiplexer connection)
+            {
+                var services = new ServiceCollection();
+                if (scenario == "redis-shared")
+                    services.AddSingleton(connection).AddZStackQingTuiRedis(prefix, key, index);
+                else if (connection == first)
+                    services.AddSingleton(connection).AddZStackRedisCache(configure: Configure)
+                        .AddZStackQingTuiRedis(key);
+                else
+                    services.AddZStackQingTuiRedis(key).AddZStackRedisCache(
+                        $"127.0.0.1:{port},defaultDatabase={index}", configure: Configure);
+                return services.AddZStackQingTui(o => o.Clients.Add(new() { AppId = "app", Secret = "fake" }), _ => http)
+                    .BuildServiceProvider();
+            }
+
+            void Configure(CacheOptions options)
+            {
+                options.Prefix = prefix;
+                options.LifetimeSeconds = 1;
+                options.SlidingSeconds = 1;
+            }
+        }
+        else if (scenario == "redis-cache-isolation")
+        {
+            using var host = new ServiceCollection().AddSingleton<IConnectionMultiplexer>(first)
+                .AddZStackRedisCache(configure: o => { o.Prefix = prefix; o.LifetimeSeconds = 1; })
+                .AddZStackQingTuiRedis(key).BuildServiceProvider();
+            var credentials = host.GetRequiredService<IQingTuiCredentialStore>();
+            var ordinary = host.GetRequiredService<IZStackCache>();
+            var name = "~" + valueName;
+            await credentials.GetOrUpdateAsync("record", _ => true, (_, _) => Task.FromResult(data), ct);
+            var encrypted = (byte[]?)await db.StringGetAsync(name);
+            Assert.NotNull(encrypted);
+            Assert.DoesNotContain(data.Value, Encoding.UTF8.GetString(encrypted));
+            Assert.DoesNotContain(data.RefreshToken, Encoding.UTF8.GetString(encrypted));
+            Assert.True(await db.KeyTimeToLiveAsync(name) > TimeSpan.FromMinutes(2));
+            await ordinary.SetAsync("qt:{record}", "unrelated", cancellationToken: ct);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                credentials.GetOrUpdateAsync("record", item => item.Version == "2", async (_, token) =>
+                {
+                    await db.StringSetAsync(name + ":lock", "other", TimeSpan.FromMinutes(1)).WaitAsync(token);
+                    return new QingTuiCredential
+                    {
+                        Version = "2",
+                        Value = "rejected",
+                        ExpiresAt = data.ExpiresAt,
+                        RefreshAfter = data.RefreshAfter
+                    };
+                }, ct));
+            Assert.Equal("other", (string?)await db.StringGetAsync(name + ":lock"));
+            Assert.Equal(encrypted, (byte[]?)await db.StringGetAsync(name));
+            Assert.Equal("unrelated", (await ordinary.GetAsync<string>("qt:{record}", ct)).Value);
+            Assert.Equal(["qt:{record}"], await ordinary.SearchKeysAsync("*", cancellationToken: ct));
+            await ordinary.RemoveAsync("qt:{record}", ct);
+            var original = await credentials.GetOrUpdateAsync("record", _ => true, (_, _) => throw new InvalidOperationException(), ct);
+            Assert.Equal(data.Value, original.Value);
         }
         else if (scenario == "redis-lock-loss")
         {

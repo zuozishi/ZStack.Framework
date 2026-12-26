@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
+using ZStack.Caching;
 
 namespace ZStack.QingTui;
 
@@ -20,6 +21,18 @@ public sealed class QingTuiCredential
     public string? RefreshToken { get; init; }
     /// <summary>刷新令牌自身的到期时间，不随普通续期延长。</summary>
     public DateTimeOffset? RefreshTokenExpiresAt { get; init; }
+
+    // 访问令牌过期后，仍需保留尚可用于续期的刷新令牌。存储期限不参与可用性判断。
+    internal TimeSpan Retention(DateTimeOffset now)
+    {
+        var end = RefreshTokenExpiresAt > ExpiresAt ? RefreshTokenExpiresAt.Value : ExpiresAt;
+        var milliseconds = (end - now).Ticks / TimeSpan.TicksPerMillisecond;
+        if (milliseconds <= 0)
+            throw new InvalidOperationException("拒绝保存过期的轻推凭据。");
+        var ttl = TimeSpan.FromMilliseconds(milliseconds);
+        var maximum = TimeSpan.FromDays(365);
+        return ttl < maximum ? ttl : maximum;
+    }
 }
 
 /// <summary>一个宿主内的应用凭据存储。多实例时由存储实现跨进程协调。</summary>
@@ -30,8 +43,11 @@ public interface IQingTuiCredentialStore
         Func<QingTuiCredential?, CancellationToken, Task<QingTuiCredential>> renew, CancellationToken cancellationToken);
 }
 
-internal sealed class MemoryCredentialStore : IQingTuiCredentialStore
+internal sealed class MemoryCredentialStore(IZStackCache? cache = null, TimeProvider? clock = null) : IQingTuiCredentialStore
 {
+    // 通用内存缓存可被其他业务读取和搜索，只交给它按宿主独立加密后的快照。
+    private readonly CredentialProtector? _protector = cache is null ? null : new(RandomNumberGenerator.GetBytes(32));
+
     private sealed class Entry
     {
         public readonly SemaphoreSlim Gate = new(1, 1);
@@ -43,15 +59,28 @@ internal sealed class MemoryCredentialStore : IQingTuiCredentialStore
     public async Task<QingTuiCredential> GetOrUpdateAsync(string key, Func<QingTuiCredential, bool> reusable,
         Func<QingTuiCredential?, CancellationToken, Task<QingTuiCredential>> renew, CancellationToken cancellationToken)
     {
-        var entry = _entries.GetOrAdd(key, static _ => new());
+        var name = cache is null ? key : "qt:" + key;
+        var entry = _entries.GetOrAdd(name, static _ => new());
         await entry.Gate.WaitAsync(cancellationToken);
         try
         {
-            if (entry.Current is not null && reusable(entry.Current))
-                return entry.Current;
-            var updated = await renew(entry.Current, cancellationToken);
+            var current = entry.Current;
+            if (cache is not null)
+            {
+                var snapshot = await cache.GetAsync<byte[]>(name, cancellationToken);
+                current = snapshot.Found ? _protector!.Unprotect(snapshot.Value, name) : null;
+            }
+            if (current is not null && reusable(current))
+                return current;
+            var updated = await renew(current, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            return entry.Current = updated;
+            if (cache is null)
+                return entry.Current = updated;
+            if (!reusable(updated))
+                throw new InvalidOperationException("拒绝保存不可用的轻推凭据。");
+            var ttl = updated.Retention((clock ?? TimeProvider.System).GetUtcNow());
+            await cache.SetAsync(name, _protector!.Protect(updated, name), new CacheExpiration(ttl), cancellationToken);
+            return updated;
         }
         finally
         {

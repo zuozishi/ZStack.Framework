@@ -31,6 +31,9 @@ using ZStack.OpenTelemetry;
 #endif
 #if (EnableQingTui)
 using ZStack.QingTui;
+#if (CacheRedis)
+using ZStack.QingTui.Redis;
+#endif
 #endif
 
 #if (UseSerilog)
@@ -74,6 +77,11 @@ var qingTui = builder.Configuration.GetSection("QingTuiClient");
 if (qingTui.Exists())
 {
     builder.Services.AddZStackQingTui(qingTui);
+#if (CacheRedis)
+    var key = builder.Configuration["QingTuiCache:Key"]
+        ?? throw new InvalidOperationException("请通过 QingTuiCache__Key 提供轻推凭据加密密钥。");
+    builder.Services.AddZStackQingTuiRedis(Convert.FromBase64String(key));
+#endif
 }
 #endif
 #if (Hangfire)

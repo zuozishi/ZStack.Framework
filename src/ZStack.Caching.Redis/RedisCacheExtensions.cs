@@ -27,8 +27,8 @@ public static class RedisCacheExtensions
         }
         options.IncludeDetailInExceptions = false;
         var key = typeof(RedisCacheExtensions);
-        CacheExtensions.Register(services, "redis", section, configure,
-            sp => new RedisStore(() => sp.GetRequiredKeyedService<IConnectionMultiplexer>(key).GetDatabase()));
+        Register(services, section, configure,
+            sp => sp.GetRequiredKeyedService<IConnectionMultiplexer>(key).GetDatabase());
         return services.AddKeyedSingleton<IConnectionMultiplexer>(key, (_, _) =>
             ConnectionMultiplexer.Connect(options.Clone()));
     }
@@ -36,6 +36,15 @@ public static class RedisCacheExtensions
     /// <summary>复用宿主已注册的 IConnectionMultiplexer 及其默认数据库。连接生命周期由宿主管理。</summary>
     public static IServiceCollection AddZStackRedisCache(this IServiceCollection services,
         IConfigurationSection? section = null, Action<CacheOptions>? configure = null) =>
+        Register(services, section, configure, sp => sp.GetRequiredService<IConnectionMultiplexer>().GetDatabase());
+
+    private static IServiceCollection Register(IServiceCollection services, IConfigurationSection? section,
+        Action<CacheOptions>? configure, Func<IServiceProvider, IDatabase> database)
+    {
         CacheExtensions.Register(services, "redis", section, configure,
-            sp => new RedisStore(() => sp.GetRequiredService<IConnectionMultiplexer>().GetDatabase()));
+            sp => new RedisStore(() => database(sp)));
+        // 普通前缀不允许 ~，避免通配符搜索或删除普通缓存时碰到租约与受保护的值。
+        return services.AddSingleton(sp =>
+            new RedisLeaseCache(() => database(sp), "~" + sp.GetRequiredService<CacheSettings>().Prefix));
+    }
 }

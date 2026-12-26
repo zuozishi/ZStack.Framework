@@ -84,6 +84,7 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
         List<string> args = ["--Logging:Console:FormatterName=json"];
         if (qingTui)
         {
+            libraries.Add("ZStack.Caching");
             libraries.Add("ZStack.QingTui");
             args.AddRange(["--QingTuiClient:Clients:0:AppId=offline", "--QingTuiClient:Clients:0:Secret=test-only"]);
         }
@@ -103,7 +104,7 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
     {
         const string name = "Messaging.TraceApi";
         var directory = await packages.GenerateAsync("zstack-webapi", name, false, "--qingtui", "--opentelemetry");
-        packages.CheckReferences(Path.Combine(directory, "src"), "ZStack.AspNetCore", "ZStack.QingTui",
+        packages.CheckReferences(Path.Combine(directory, "src"), "ZStack.AspNetCore", "ZStack.Caching", "ZStack.QingTui",
             "ZStack.OpenTelemetry", "ZStack.OpenTelemetry.AspNetCore");
         var reports = Environment.GetEnvironmentVariable("ZSTACK_TEMPLATE_RESULTS") ?? directory;
         var report = $"Generated.{name}.{Framework}.trx";
@@ -172,13 +173,13 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
         var assembly = Path.Combine(output, name + ".dll");
         if (hangfire)
         {
-            packages.CheckJobReferences(directory, "memory", false, false, "ZStack.Configuration", "ZStack.QingTui");
+            packages.CheckJobReferences(directory, "memory", false, false, "ZStack.Configuration", "ZStack.Caching", "ZStack.QingTui");
             var run = await packages.Dotnet.RunAsync(directory, assembly, "--Jobs:RunOnce=true");
             Assert.Contains("Succeeded", run);
         }
         else
         {
-            packages.CheckReferences(directory, "ZStack.Configuration", "ZStack.QingTui");
+            packages.CheckReferences(directory, "ZStack.Configuration", "ZStack.Caching", "ZStack.QingTui");
             const string jsonLog = "--Logging:Console:FormatterName=json";
             var offline = await packages.Dotnet.RunAsync(directory, assembly, jsonLog);
             Assert.Equal(100, ReadBatchSize(offline));
@@ -244,16 +245,25 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
     }
 
     [Theory]
-    [InlineData("memory", false)]
-    [InlineData("redis", false)]
-    [InlineData("memory", true)]
-    [InlineData("redis", true)]
-    public async Task CacheIsOptInAndUsesSelectedBackend(string backend, bool web)
+    [InlineData("memory", false, false)]
+    [InlineData("redis", false, false)]
+    [InlineData("memory", true, false)]
+    [InlineData("redis", true, false)]
+    [InlineData("memory", false, true)]
+    [InlineData("redis", false, true)]
+    [InlineData("memory", true, true)]
+    [InlineData("redis", true, true)]
+    public async Task CacheIsOptInAndUsesSelectedBackend(string backend, bool web, bool qingTui)
     {
-        var name = (web ? "Orders." : "Import.") + backend;
+        var name = (web ? "Orders." : "Import.") + backend + (qingTui ? ".Messaging" : "");
+        List<string> switches = ["--cache", backend, "--opentelemetry"];
+        if (qingTui)
+            switches.Add("--qingtui");
         var directory = await packages.GenerateAsync(web ? "zstack-webapi" : "zstack-console",
-            name, false, "--cache", backend, "--opentelemetry");
+            name, false, [.. switches]);
         List<string> expected = [web ? "ZStack.AspNetCore" : "ZStack.Configuration", "ZStack.Caching", "ZStack.OpenTelemetry"];
+        if (qingTui)
+            expected.Add("ZStack.QingTui");
         if (web)
         {
             expected.Add("ZStack.OpenTelemetry.AspNetCore");
@@ -261,12 +271,23 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
         if (backend == "redis")
         {
             expected.Add("ZStack.Caching.Redis");
+            if (qingTui)
+                expected.Add("ZStack.QingTui.Redis");
         }
-        packages.CheckReferences(web ? Path.Combine(directory, "src") : directory, [.. expected]);
+        var source = web ? Path.Combine(directory, "src") : directory;
+        packages.CheckReferences(source, [.. expected]);
+        var program = await File.ReadAllTextAsync(Path.Combine(source, "Program.cs"), Token);
+        Assert.Equal(qingTui && backend == "redis", program.Contains("AddZStackQingTuiRedis(", StringComparison.Ordinal));
         var output = Path.Combine(directory, "published");
         await packages.Dotnet.RunAsync(directory, "publish", web ? "src" : ".", "-c", "Release", "--no-restore", "-o", output);
         var app = Path.Combine(output, name + ".dll");
         List<string> options = [];
+        if (qingTui)
+        {
+            options.AddRange(["--QingTuiClient:Clients:0:AppId=offline", "--QingTuiClient:Clients:0:Secret=test-only"]);
+            if (backend == "redis")
+                options.Add("--QingTuiCache:Key=" + Convert.ToBase64String(new byte[32]));
+        }
         if (backend == "redis")
         {
             var input = Environment.GetEnvironmentVariable("ZSTACK_TEST_CACHE_REDIS_PORT");
@@ -348,6 +369,7 @@ public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<Tem
         }
         if (qingTui)
         {
+            libraries.Add("ZStack.Caching");
             libraries.Add("ZStack.QingTui");
         }
         packages.CheckReferences(source, [.. libraries]);

@@ -4,6 +4,17 @@
   "type": "object",
   "required": ["QingTuiClient"],
   "properties": {
+    "QingTuiCache": {
+      "type": "object",
+      "properties": {
+        "Key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{43}=$",
+          "writeOnly": true,
+          "description": "Redis 共享凭据使用的独立 32 字节随机密钥，以 Base64 形式从机密配置注入。"
+        }
+      }
+    },
     "QingTuiClient": {
       "type": "object",
       "required": ["Clients"],

@@ -72,7 +72,8 @@ var product = await cache.GetOrCreateAsync(key,
 - 内存和 Redis 都保存 System.Text.Json UTF-8 快照，读取不会返回原对象引用。按需在注册时用 `configure: o => o.Json.Converters.Add(...)` 配置转换器。注册后固定配置，所有共享宿主必须保持契约一致。Redis 使用单键 Hash，保存 `json`、`idle`、`until`，时间字段按毫秒计。修改契约时换前缀。
 - 有效期默认 300 秒，最长 365 天。配置以整秒计，单次策略允许正整毫秒。滑动时限不能超过最长寿命。Redis 使用服务端时钟和单键脚本读写与续期。内存后端按条目大小估算 64 MiB 预算，容量不足时可能提前淘汰。
 - 同一宿主的 `GetOrCreateAsync`、写入和删除按键排队。并发等待者各自响应取消，工厂异常或取消不会写入，下一位可重试。工厂内避免递归获取、更新或删除同一键。跨进程可能同时回源，工厂应可重复执行。跨宿主写入以 Redis 处理顺序为准。
-- 连接和脚本错误向调用方传播，已发出的 Redis 命令无法撤回。JSON 不符合读取契约会抛出 `InvalidDataException`。请单独处理可恢复的后端故障，避免将损坏数据或工厂异常当作未命中。普通缓存只保存可恢复的业务数据。SqlSugar 查询缓存、WorkerId 租约、任务存储和轻推凭据沿用各自实现。
+- 连接和脚本错误向调用方传播，已发出的 Redis 命令无法撤回。JSON 不符合读取契约会抛出 `InvalidDataException`。请单独处理可恢复的后端故障，避免将损坏数据或工厂异常当作未命中。SqlSugar 查询缓存、WorkerId 租约和任务存储沿用各自实现。
+- [轻推凭据](QingTui.md#选择凭据缓存)使用内存后端时在 `qt:*` 下保存加密快照。使用共享 Redis 时，宿主需显式提供加密密钥。`RedisLeaseCache` 使用独立的 `~<Prefix>:` 命名空间与发布时的租约校验。普通 `IZStackCache` 的通配符搜索不会返回其中的二进制记录或锁。
 
 ## 切换与回退
 

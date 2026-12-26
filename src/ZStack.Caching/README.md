@@ -40,3 +40,4 @@ var matches = await cache.SearchKeysAsync("order:2026-??", cancellationToken: ct
 - 每个宿主独享约 64 MiB 容量预算，条目按字节估算，达到上限时可能被淘汰或无法驻留。服务不会覆盖现有的 `IMemoryCache`。
 - 需要跨宿主共享时，改用 `ZStack.Caching.Redis` 的 `AddZStackRedisCache`。每个宿主只选择一种后端。
 - 可通过注册参数 `configure: o => o.Json.Converters.Add(...)` 定制 System.Text.Json。注册时保存快照。`ZStack.Caching` 是追踪源与指标表名称。
+- `cache.IsMemoryCache()` 仅对内置进程内后端返回 true。轻推复用该后端时会保存加密的 `qt:*` 快照。共享凭据使用 `ZStack.QingTui.Redis` 的专用租约和密文存储。

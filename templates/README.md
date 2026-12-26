@@ -10,7 +10,7 @@
 
 ## 选配通用缓存
 
-给任一模板添加 `--cache memory` 或 `--cache redis`，可同时启用 `--opentelemetry`。默认 `none` 不引入缓存包。Redis 模式需通过 `Cache__Prefix` 和 `ConnectionStrings__Cache` 指定独立的命名空间与连接，选项与 Hangfire 存储相互独立。
+给任一模板添加 `--cache memory` 或 `--cache redis`，可同时启用 `--opentelemetry`。默认 `none` 不注册通用缓存。Redis 模式需通过 `Cache__Prefix` 和 `ConnectionStrings__Cache` 指定独立的命名空间与连接，选项与 Hangfire 存储相互独立。
 
 ```powershell
 dotnet new zstack-console -n Cached.Import --cache memory
@@ -26,11 +26,12 @@ Console 批次示例记录缓存的生成时间。Web API 的 `GET /api/examples
 ```powershell
 dotnet new zstack-console -n Messaging.Job --qingtui
 dotnet new zstack-webapi -n Messaging.Api --qingtui
+dotnet new zstack-webapi -n Messaging.Shared --qingtui --cache redis
 ```
 
 未提供 `QingTuiClient` 配置节时，生成的项目可直接离线运行。按 [QINGTUI.md](QingTui/QINGTUI.md) 通过环境变量注入应用标识和密钥后，应用启动时会注册客户端，启动过程不会调用轻推接口。
 
-同时传入 `--qingtui --opentelemetry` 即可[追踪轻推调用](../docs/migration/QingTui.md#追踪轻推调用)，无需再配置追踪源名称。
+组合 `--cache memory` 时自动使用宿主的内存缓存。组合 `--cache redis` 时还会引用 `ZStack.QingTui.Redis`，配置轻推应用时需通过 `QingTuiCache__Key` 提供共享加密密钥。组合 `--opentelemetry` 即可[追踪轻推调用](../docs/migration/QingTui.md#追踪轻推调用)。
 
 ## 选配 Serilog
 

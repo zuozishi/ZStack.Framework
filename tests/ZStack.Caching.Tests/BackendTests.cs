@@ -49,6 +49,40 @@ public sealed class BackendTests
 
     [Theory]
     [MemberData(nameof(Backends))]
+    public async Task RedisLeaseIsExclusiveAndOnlyTheCurrentOwnerCanPublish(string backend)
+    {
+        var prefix = Prefix();
+        using var first = Host(backend, prefix);
+        var cache = first.GetService<RedisLeaseCache>();
+        if (backend == "memory")
+        {
+            Assert.Null(cache);
+            return;
+        }
+        Assert.NotNull(cache);
+        using var second = Host(backend, prefix);
+        var other = second.GetRequiredService<RedisLeaseCache>();
+        const string key = "record:{one}";
+        var ttl = TimeSpan.FromMinutes(1);
+        await using var owner = await cache.TryAcquireAsync(key, ttl, Token);
+        Assert.NotNull(owner);
+        Assert.Null(await other.TryAcquireAsync(key, ttl, Token));
+        Assert.Null(await other.GetAsync(key, Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            owner.TryPublishAsync([0], ttl, new CancellationToken(true)));
+        Assert.True(await owner.TryPublishAsync([1], ttl, Token));
+
+        await using var next = await other.TryAcquireAsync(key, ttl, Token);
+        Assert.NotNull(next);
+        Assert.False(await owner.TryPublishAsync([0], ttl, Token));
+        Assert.Equal(new byte[] { 1 }, await other.GetAsync(key, Token));
+        Assert.True(await next.TryPublishAsync([2], ttl, Token));
+        Assert.Equal(new byte[] { 2 }, await cache.GetAsync(key, Token));
+        Assert.Empty(await first.GetRequiredService<IZStackCache>().SearchKeysAsync("*", cancellationToken: Token));
+    }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
     public async Task RoundTripDistinguishesNullDefaultAndMissing(string backend)
     {
         using var provider = Host(backend, Prefix());

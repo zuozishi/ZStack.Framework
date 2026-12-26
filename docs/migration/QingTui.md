@@ -70,8 +70,39 @@ foreach (var member in members)
 
 - 注册和解析客户端不会请求平台。首次使用时签发凭据，后续请求按 `expires_in` 秒数检查是否进入刷新窗口。提前量为有效期的 20%，最多 5 分钟。优先使用[续期接口](https://www.qingtui.com/devdoc/docs/kai-fa-qian-bi-du/kai-shi-kai-fa/)，刷新响应没有替换刷新令牌时沿用其原到期时间。单客户端两次密钥签发至少间隔 2 秒。
 - 同一应用并发刷新共享一次操作，单个调用取消仅结束自己的等待。不同应用、密钥、平台及[JS 票据](https://www.qingtui.com/devdoc/docs/ke-hu-duan-api/ji-chu-jie-kou/)分别缓存。获取凭据失败时停止业务请求。外部调用发现访问令牌失效，可用 `RefreshTokenAsync(expiredToken, ct)` 传回被拒绝的旧值。
-- 单进程可使用默认内存存储。多实例使用[共享存储](../../src/ZStack.QingTui.Redis/README.md)时统一连接、数据库、前缀和加密密钥。同步各实例时钟。让旧版和新版同时对同一应用独立签发会造成凭据相互失效。
+- 多实例使用[共享存储](../../src/ZStack.QingTui.Redis/README.md)时统一连接、数据库、前缀和加密密钥。同步各实例时钟。让旧版和新版同时对同一应用独立签发会造成凭据相互失效。
 - 仅读取操作在明确收到令牌失效码 `42001` 或 `42403` 时最多重试一次。写入、发送、扫码和一次性授权码兑换没有自动重试。捕获 `QingTuiException` 时可记录操作名、`Failure`、`StatusCode` 和 `ErrorCode`。业务码需要结合请求类型判断。禁用 HTTP、代理和追踪中包含原始 URL、头、请求体或回复的记录。
+
+### 选择凭据缓存
+
+| 宿主配置 | 轻推行为 |
+|---|---|
+| 仅注册 `AddZStackQingTui` | 保留进程内凭据，宿主之间互相隔离 |
+| 同时注册 `AddZStackMemoryCache` | 自动使用 `IZStackCache` 保存独立加密的凭据快照。两项注册顺序不限 |
+| 同时注册 `AddZStackRedisCache` 和 `AddZStackQingTuiRedis(key)` | 通过 `RedisLeaseCache` 共享凭据，复用缓存的连接、数据库和前缀配置 |
+| 沿用 `AddZStackQingTuiRedis(prefix, key, database)` | 使用宿主提供的 `IConnectionMultiplexer`，保留原 Redis 键名和密文格式 |
+
+注册自定义 `IQingTuiCredentialStore` 后，默认内存存储不会覆盖它。自行构造 `QingTuiClient` 时显式传入需要复用的存储。缓存范围只包括应用访问令牌、刷新令牌和 JS 票据，通讯录、消息、扫码会话与回调收件箱仍由各自的业务流程管理。
+
+内存后端为每个宿主生成加密密钥，通用缓存中的 `qt:*` 键仅包含应用范围摘要和凭据种类。请为这些条目保留容量，避免批量清除。轻推使用独立的绝对过期时间，覆盖访问令牌和刷新令牌中较晚的到期时间，最长 365 天。`Cache:LifetimeSeconds` 与 `Cache:SlidingSeconds` 不改变平台凭据的续期时间。
+
+共享方案在宿主安装 `ZStack.QingTui.Redis`，沿用现有 `AddZStackQingTui` 注册。尚未配置 Redis 缓存时按下例注册一次。
+
+```csharp
+using ZStack.Caching.Redis;
+using ZStack.QingTui.Redis;
+
+builder.Services.AddZStackRedisCache(
+    builder.Configuration.GetConnectionString("Cache") ?? throw new InvalidOperationException("缺少 Redis 连接"),
+    builder.Configuration.GetRequiredSection("Cache"));
+var key = Convert.FromBase64String(builder.Configuration["QingTuiCache:Key"]
+    ?? throw new InvalidOperationException("缺少轻推凭据加密密钥"));
+builder.Services.AddZStackQingTuiRedis(key);
+```
+
+只配置通用 Redis 缓存时，轻推仍在进程内保存凭据。两个模板选择 `--qingtui --cache redis` 后会自动添加共享注册，配置轻推应用时必须通过 `QingTuiCache__Key` 提供 32 字节随机密钥的 Base64 编码。请勿复用应用 Secret。
+
+共享注册使用 `~<Cache:Prefix>:qt:` 独立存放密文和锁。原有独立注册的前缀为 `<keyPrefix>:qt:`。切换时先停止旧签发方，统一新配置和 Redis 键访问权限，确认新实例能取得令牌后再恢复流量。回退前同样要停止新签发方，核对旧凭据是否仍有效。旧数据按自身有效期淘汰。
 
 ## 3. 登录和页面接入
 

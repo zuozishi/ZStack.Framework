@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using ZStack.Caching;
 using ZStack.QingTui;
 
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
@@ -14,6 +15,7 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 builder.Configuration.AddJsonFile("appsettings.json")
     .AddInMemoryCollection(new Dictionary<string, string?> { ["QingTuiClient:Clients:0:Secret"] = "offline-placeholder" });
 using var http = new HttpClient(new OfflinePlatform());
+builder.Services.AddZStackMemoryCache();
 builder.Services.AddZStackQingTui(builder.Configuration.GetRequiredSection("QingTuiClient"), _ => http);
 using var host = builder.Build();
 await host.StartAsync();

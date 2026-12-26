@@ -6,6 +6,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../ZStack.Caching.Redis/ZStack.Caching.Redis.csproj" />
     <ProjectReference Include="../ZStack.QingTui/ZStack.QingTui.csproj" />
     <PackageReference Include="StackExchange.Redis" />
     <None Include="README.md" Pack="true" PackagePath="/" />

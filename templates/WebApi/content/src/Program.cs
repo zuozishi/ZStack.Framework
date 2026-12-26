@@ -29,6 +29,9 @@ using ZStack.Configuration;
 #endif
 #if (EnableQingTui)
 using ZStack.QingTui;
+#if (CacheRedis)
+using ZStack.QingTui.Redis;
+#endif
 #endif
 
 #if (UseSerilog)
@@ -42,6 +45,14 @@ var builder = OrdersApplication.CreateBuilder(args);
 builder.Services.AddZStackRedisCache(builder.Configuration.GetConnectionString("Cache")
     ?? throw new InvalidOperationException("请提供 ConnectionStrings__Cache 和 Cache__Prefix。"),
     builder.Configuration.GetSection("Cache"));
+#if (EnableQingTui)
+if (builder.Configuration.GetSection("QingTuiClient").Exists())
+{
+    var key = builder.Configuration["QingTuiCache:Key"]
+        ?? throw new InvalidOperationException("请通过 QingTuiCache__Key 提供轻推凭据加密密钥。");
+    builder.Services.AddZStackQingTuiRedis(Convert.FromBase64String(key));
+}
+#endif
 #elif (CacheMemory)
 builder.Services.AddZStackMemoryCache(builder.Configuration.GetSection("Cache"));
 #endif

@@ -68,6 +68,18 @@ public sealed class RegistrationTests
             .BuildServiceProvider();
         Assert.Null(provider.GetService<IConnectionMultiplexer>());
         var cache = provider.GetRequiredService<IZStackCache>();
+        Assert.False(cache.IsMemoryCache());
+        var binary = provider.GetRequiredService<RedisLeaseCache>();
+        Assert.Equal("~app:record:{1}", binary.GetStorageKey("record:{1}"));
+        Assert.Throws<ArgumentException>(() => binary.GetStorageKey("record"));
+        Assert.Throws<ArgumentException>(() => binary.GetStorageKey("record:{}"));
+        Assert.Throws<ArgumentException>(() => binary.GetStorageKey("record:{1}:lock"));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            binary.GetAsync("record:{1}", new CancellationToken(true)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            binary.TryAcquireAsync("record:{1}", TimeSpan.FromMinutes(1), new CancellationToken(true)));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            binary.TryAcquireAsync("record:{1}", TimeSpan.Zero, TestContext.Current.CancellationToken));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cache.GetAsync<int>("x", new CancellationToken(true)));
     }
 
@@ -103,6 +115,8 @@ public sealed class RegistrationTests
         using var first = services.BuildServiceProvider();
         using var second = services.BuildServiceProvider();
         var cache = first.GetRequiredService<IZStackCache>();
+        Assert.True(cache.IsMemoryCache());
+        Assert.Null(first.GetService<RedisLeaseCache>());
         first.GetRequiredService<IMemoryCache>().Set("x", 123);
         await cache.SetAsync("x", 42, cancellationToken: ct);
         Assert.Equal(123, first.GetRequiredService<IMemoryCache>().Get<int>("x"));

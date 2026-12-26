@@ -8,7 +8,7 @@
 
 使用 `--cache memory` 或 `--cache redis` 添加 `GET /api/examples/cache`。Redis 需配置 `Cache__Prefix` 和 `ConnectionStrings__Cache`，详见生成的 `CACHE.md`。
 
-添加 `--qingtui` 可引用 `ZStack.QingTui`。提供 `QingTuiClient` 配置后才注册客户端，无凭据时可直接离线运行。生成后参阅 `QINGTUI.md`。
+添加 `--qingtui` 可引用 `ZStack.QingTui`。提供 `QingTuiClient` 配置后才注册客户端。可复用 `--cache memory`，组合 `--cache redis` 时还需提供 `QingTuiCache__Key` 才能启用轻推。生成后参阅 `QINGTUI.md`。
 
 使用 `--serilog` 启用结构化日志、分类级别和敏感字段脱敏。`--hangfire-serilog` 会同时启用通用日志与任务控制台输出，详见生成的 `SERILOG.md`。
 

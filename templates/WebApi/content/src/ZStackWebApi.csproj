@@ -18,6 +18,9 @@
     <!--#endif -->
     <!--#if (EnableQingTui) -->
     <PackageReference Include="ZStack.QingTui" Version="[__ZSTACK__]" />
+    <!--#if (CacheRedis) -->
+    <PackageReference Include="ZStack.QingTui.Redis" Version="[__ZSTACK__]" />
+    <!--#endif -->
     <!--#endif -->
     <!--#if (UseSerilog) -->
     <PackageReference Include="ZStack.Logging.Serilog" Version="[__ZSTACK__]" />

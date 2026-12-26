@@ -9,6 +9,8 @@ internal sealed class JsonCache(CacheSettings settings, ICacheStore store) : IZS
     private readonly string _prefix = settings.Prefix + ":";
     private readonly KeyLocks _locks = new();
 
+    internal bool IsMemory => store is MemoryStore;
+
     public Task<CacheResult<T>> GetAsync<T>(string key, CancellationToken cancellationToken = default) =>
         CacheDiagnostics.ObserveAsync<CacheResult<T>>(settings.Backend, "get", cancellationToken, async () =>
         {

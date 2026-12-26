@@ -369,13 +369,14 @@ try {
     Test-ZStackConsumer $build 'ZStack.Hangfire.AspNetCore.Tests' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.Console', 'ZStack.Hangfire.AspNetCore')
     Test-ZStackConsumer $build 'HangfireDemo' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console')
     Test-ZStackConsumer $build 'ZStack.Messaging.EasyNetQ' $version $targets @()
-    Test-ZStackConsumer $build 'ZStack.QingTui' $version $targets @()
-    Test-ZStackConsumer $build 'ZStack.QingTui.Redis' $version $targets @('ZStack.QingTui')
-    Test-ZStackConsumer $build 'ZStack.QingTui.AspNetCore' $version $targets @('ZStack.QingTui')
-    Test-ZStackConsumer $build 'ZStack.QingTui.Tests' $version $targets @('ZStack.QingTui')
-    Test-ZStackConsumer $build 'ZStack.QingTui.Redis.Tests' $version $targets @('ZStack.QingTui', 'ZStack.QingTui.Redis')
-    Test-ZStackConsumer $build 'ZStack.QingTui.AspNetCore.Tests' $version $targets @('ZStack.QingTui', 'ZStack.QingTui.AspNetCore')
-    Test-ZStackConsumer $build 'QingTuiDemo' $version $targets @('ZStack.QingTui')
+    $qt = @('ZStack.Caching', 'ZStack.QingTui')
+    Test-ZStackConsumer $build 'ZStack.QingTui' $version $targets @('ZStack.Caching')
+    Test-ZStackConsumer $build 'ZStack.QingTui.Redis' $version $targets ($qt + 'ZStack.Caching.Redis')
+    Test-ZStackConsumer $build 'ZStack.QingTui.AspNetCore' $version $targets $qt
+    Test-ZStackConsumer $build 'ZStack.QingTui.Tests' $version $targets $qt
+    Test-ZStackConsumer $build 'ZStack.QingTui.Redis.Tests' $version $targets ($qt + 'ZStack.Caching.Redis' + 'ZStack.QingTui.Redis')
+    Test-ZStackConsumer $build 'ZStack.QingTui.AspNetCore.Tests' $version $targets ($qt + 'ZStack.QingTui.AspNetCore')
+    Test-ZStackConsumer $build 'QingTuiDemo' $version $targets $qt
     Test-ZStackConsumer $build 'EventBusDemo' $version $targets @('ZStack.Messaging.EasyNetQ')
     Test-ZStackConsumer $build 'ZStack.Messaging.EasyNetQ.Tests' $version $targets @('ZStack.Messaging.EasyNetQ')
     Test-ZStackConsumer $build 'SqlSugarDemo' $version $targets @('ZStack.SqlSugar')
@@ -507,7 +508,9 @@ try {
             }
             if ($name -eq 'ZStack.QingTui.Redis.Tests' -and ![string]::IsNullOrWhiteSpace($env:ZSTACK_TEST_QINGTUI_REDIS_PORT)) {
                 $cases = $report.TestRun.Results.UnitTestResult.testName -match 'CredentialStoreTests.*redis-'
-                if (@($cases).Count -lt 4) { throw "$name ($target) 缺少轻推 Redis 联调用例。" }
+                if (@($cases).Count -lt 6 -or !($cases -match 'redis-cache-isolation')) {
+                    throw "$name ($target) 缺少轻推 Redis 和通用缓存联调用例。"
+                }
             }
             if ($name -eq 'ZStack.OpenTelemetry.Tests' -and $rabbit -and
                 !($report.TestRun.Results.UnitTestResult.testName -match 'WorkflowTests.*rabbit-live')) {

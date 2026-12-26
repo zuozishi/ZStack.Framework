@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
+using ZStack.Caching;
 using ZStack.QingTui;
 
 namespace ZStack.OpenTelemetry.Tests;
@@ -52,6 +53,34 @@ public sealed class QingTuiTests
     private static Activity Request(TraceCapture capture, string operation) =>
         Assert.Single(capture.Completed, span => span.OperationName == "QingTui.Request" &&
             Equals(span.GetTagItem("zstack.qingtui.operation"), operation));
+
+    [Fact]
+    public async Task Memory_cache_spans_belong_to_credential_loads_and_exclude_sensitive_values()
+    {
+        var capture = new TraceCapture();
+        var builder = ConfigurationTests.Builder();
+        using var http = new HttpClient(new Replies(Issued));
+        builder.Services.AddZStackOpenTelemetry(builder.Configuration).WithTracing(t => t.AddProcessor(capture));
+        builder.Services.AddZStackQingTui(o => o.Clients.Add(new() { AppId = "secret-app", Secret = "secret-key" }), _ => http)
+            .AddZStackMemoryCache(configure: o => o.Prefix = "secret-prefix");
+        using var host = builder.Build();
+        await host.StartAsync(Token);
+        var client = host.Services.GetRequiredService<IQingTuiClientService>().Get("secret-app");
+        await client.GetAccessTokenAsync(Token);
+        await client.GetAccessTokenAsync(Token);
+        var loads = capture.Completed.Where(a => a.OperationName == "QingTui.Credential").ToArray();
+        Assert.Equal(["miss", "hit"], loads.Select(a => a.GetTagItem("zstack.qingtui.cache")));
+        var cache = capture.Completed.Where(a => a.Source.Name == "ZStack.Caching").ToArray();
+        Assert.Equal(["miss", "ok", "hit"], cache.Select(a => a.GetTagItem("cache.result")));
+        Assert.Equal([loads[0].SpanId, loads[0].SpanId, loads[1].SpanId], cache.Select(a => a.ParentSpanId));
+        Assert.All(cache, a =>
+        {
+            Assert.Equal("memory", a.GetTagItem("cache.backend"));
+            Assert.Equal(3, a.TagObjects.Count());
+        });
+        CheckPrivacy(capture.Completed);
+        await host.StopAsync(Token);
+    }
 
     [Fact]
     public async Task Expiration_refresh_and_retry_belong_to_one_successful_read()

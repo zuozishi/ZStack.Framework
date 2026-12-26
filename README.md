@@ -21,7 +21,7 @@
 | [ZStack.Hangfire.AspNetCore](src/ZStack.Hangfire.AspNetCore/README.md) | `app.MapZStackHangfireDashboard(policy)` | 按应用授权策略映射管理界面，默认只读 |
 | [ZStack.Messaging.EasyNetQ](src/ZStack.Messaging.EasyNetQ/README.md) | `services.AddZStackEasyNetQ(section)` | RabbitMQ 消息发布、显式订阅、作用域消费、重试和错误队列 |
 | [ZStack.QingTui](src/ZStack.QingTui/README.md) | `services.AddZStackQingTui(section)` | 多应用凭据、身份、JS 签名、通讯录、媒体、消息、待办和流式文本 |
-| [ZStack.QingTui.Redis](src/ZStack.QingTui.Redis/README.md) | `services.AddZStackQingTuiRedis(prefix, key)` | 跨实例加密共享令牌和票据，协调刷新 |
+| [ZStack.QingTui.Redis](src/ZStack.QingTui.Redis/README.md) | `services.AddZStackQingTuiRedis(key)` | 复用 Redis 缓存连接，跨实例加密共享令牌和票据，协调刷新 |
 | [ZStack.QingTui.AspNetCore](src/ZStack.QingTui.AspNetCore/README.md) | `app.MapZStackQingTuiMessages(...)` 和 `app.MapZStackQingTuiEvents(...)` | 用户消息验签、解密和智能助理事件接收、去重 |
 | [ZStack.Ids](src/ZStack.Ids/README.md) | `services.AddZStackIds(workerId: 17)` | 独立雪花 ID 生成器，节点编号由部署方独占分配 |
 | [ZStack.Ids.Redis](src/ZStack.Ids.Redis/README.md) | `services.AddZStackRedisIds(o => o.KeyPrefix = "orders:dev")` | 由宿主提供 Redis 连接，按租约分配并续期 WorkerId |
@@ -179,6 +179,8 @@ pwsh -NoProfile -File ./eng/verify.ps1
 生产接入见[包说明](src/ZStack.Messaging.EasyNetQ/README.md)、[配置 Schema](schemas/eventbus.schema.json)及[旧版迁移说明](docs/migration/EventBus.md)。两个模板默认均不依赖 RabbitMQ。
 
 ## 轻推示例与联调
+
+已注册 `AddZStackMemoryCache` 时，轻推自动使用宿主的内存缓存。已注册 `AddZStackRedisCache` 时，安装 `ZStack.QingTui.Redis` 并调用 `AddZStackQingTuiRedis(key)` 可共享加密凭据。模板可直接组合 `--qingtui --cache redis`，配置轻推应用时通过 `QingTuiCache__Key` 注入密钥。原独立前缀接法和切换步骤见[凭据缓存](docs/migration/QingTui.md#选择凭据缓存)。
 
 运行[离线示例](samples/QingTuiDemo/Program.cs)可查看成员查询、OpenID 映射、模拟单人消息回执和 JS 签名。普通测试使用模拟响应和本机动态端口。完整验证会从打包结果发布并运行示例，检测到 Node.js 22 或更新版本时也会运行网页及智能助理的离线测试。
 
