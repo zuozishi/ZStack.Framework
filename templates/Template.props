@@ -1,0 +1,37 @@
+<Project>
+  <PropertyGroup>
+    <TargetFrameworks />
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <PackageType>Template</PackageType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>dotnet-new;templates;ZStack</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <BeforePack>$(BeforePack);PrepareTemplateProjects</BeforePack>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="../project.gitignore" Pack="true" PackagePath="content/.gitignore" />
+    <None Include="content/**/*.cs;content/**/*.md;content/**/*.slnx;content/**/.template.config/*.json;content/**/Configuration/defaults/*.json"
+          Exclude="content/**/bin/**;content/**/obj/**;content/**/.vs/**"
+          Pack="true" PackagePath="content/" />
+    <_TemplateProject Include="content/**/*.csproj" Exclude="content/**/bin/**;content/**/obj/**" />
+  </ItemGroup>
+
+  <!-- 仅改写 obj 下的打包副本，允许从同一份源码验证不同候选版本。 -->
+  <Target Name="PrepareTemplateProjects">
+    <WriteLinesToFile
+      File="$(IntermediateOutputPath)content/%(_TemplateProject.RecursiveDir)%(_TemplateProject.Filename).csproj"
+      Lines="$([System.IO.File]::ReadAllText('%(_TemplateProject.FullPath)').Replace('__ZSTACK__', '$(PackageVersion)').Replace('__HOST10__', '$(ExtensionsVersion10)').Replace('__HOST11__', '$(ExtensionsVersion11)').Replace('__TESTSDK__', '$(TestSdkVersion)').Replace('__XUNIT__', '$(XunitVersion)').Replace('__RUNNER__', '$(XunitRunnerVersion)'))"
+      Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <None Include="$(IntermediateOutputPath)content/%(_TemplateProject.RecursiveDir)%(_TemplateProject.Filename).csproj"
+            Pack="true" PackagePath="content/%(_TemplateProject.RecursiveDir)" />
+    </ItemGroup>
+  </Target>
+</Project>

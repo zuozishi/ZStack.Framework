@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "Zuozishi",
+  "classifications": [
+    "Console",
+    "ZStack"
+  ],
+  "identity": "ZStack.Framework.Template.ConsoleApp",
+  "name": "ZStack Console",
+  "shortName": "zstack-console",
+  "description": "带有通用宿主、目录配置、启动校验和日志的控制台应用。",
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "sourceName": "ZStackConsoleApp",
+  "defaultName": "ImportJob",
+  "preferNameDirectory": true,
+  "symbols": {
+    "Framework": {
+      "type": "parameter",
+      "datatype": "choice",
+      "description": "生成项目的目标框架。",
+      "choices": [
+        {
+          "choice": "net10.0",
+          "description": ".NET 10"
+        },
+        {
+          "choice": "net11.0",
+          "description": ".NET 11"
+        }
+      ],
+      "defaultValue": "net10.0",
+      "replaces": "__FRAMEWORK__"
+    }
+  },
+  "primaryOutputs": [
+    {
+      "path": "ZStackConsoleApp.csproj"
+    }
+  ]
+}

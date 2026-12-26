@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../Template.props" />
+  <PropertyGroup>
+    <Description>zstack-console 通用宿主、目录配置、选项校验和命令行覆盖。</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../samples/Console/Program.cs" Pack="true" PackagePath="content/" />
+    <None Include="../../samples/Console/Configuration/defaults/import.json" Pack="true"
+          PackagePath="content/Configuration/defaults/" />
+  </ItemGroup>
+</Project>

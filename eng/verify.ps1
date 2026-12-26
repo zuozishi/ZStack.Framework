@@ -56,12 +56,14 @@ try {
     $tests = @($projects | Where-Object { $_ -like 'tests/*.csproj' })
     if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
     $libraries = @('ZStack.Configuration', 'ZStack.AspNetCore')
+    $templates = @('ConsoleApp', 'WebApi')
     $props = [xml](Get-Content -Raw 'Directory.Build.props')
     $targets = $props.Project.PropertyGroup.TargetFrameworks.Split(';')
     $version = $props.Project.PropertyGroup.Version
     $run = [guid]::NewGuid().ToString('N')
     $results = Join-Path $PWD "artifacts/results/$run"
-    $packages = Join-Path $PWD 'artifacts/packages'
+    $build = Join-Path $PWD "artifacts/consumers/$run"
+    $packages = Join-Path $build 'packages'
 
     Invoke-ZStackDotnet restore $solution
     Invoke-ZStackDotnet build $solution -c Release --no-restore
@@ -69,9 +71,12 @@ try {
         Invoke-ZStackDotnet pack "src/$library/$library.csproj" -c Release --no-build --no-restore -o $packages
         Test-ZStackPackageContents $packages $library $version $targets
     }
+    foreach ($template in $templates) {
+        $project = "templates/$template/ZStack.Framework.Templates.$template.csproj"
+        Invoke-ZStackDotnet pack $project -c Release --no-build --no-restore -o $packages
+    }
 
     # 复用首次还原的外部依赖。本次的 ZStack 包必须进入独立缓存，并与刚生成的文件一致。
-    $build = Join-Path $PWD "artifacts/consumers/$run"
     $cache = Join-Path $build 'cache'
     $restore = Get-Content -Raw 'src/ZStack.Configuration/obj/project.assets.json' | ConvertFrom-Json -AsHashtable
     $fallback = $restore.project.restore.packagesPath
@@ -91,13 +96,22 @@ try {
     Test-ZStackConsumer $build 'WebApi' $version $targets @('ZStack.AspNetCore')
     Test-ZStackConsumer $build 'ZStack.Configuration.Tests' $version $targets @('ZStack.Configuration')
     Test-ZStackConsumer $build 'ZStack.AspNetCore.Tests' $version $targets $libraries
+    Test-ZStackConsumer $build 'ZStack.TemplateTests' $version $targets @()
     Invoke-ZStackDotnet build $solution @consumer -c Release --no-restore
 
     foreach ($project in $tests) {
         foreach ($target in $targets) {
             $name = [IO.Path]::GetFileNameWithoutExtension($project)
             $file = "$name.$target.trx"
-            Invoke-ZStackDotnet test $project @consumer -c Release -f $target --no-build --no-restore `
+            $environment = @()
+            if ($name -eq 'ZStack.TemplateTests') {
+                $environment = @(
+                    '--environment', "ZSTACK_TEMPLATE_FEED=$packages",
+                    '--environment', "ZSTACK_TEMPLATE_FALLBACK=$fallback",
+                    '--environment', "ZSTACK_TEMPLATE_RESULTS=$results"
+                )
+            }
+            Invoke-ZStackDotnet test $project @consumer @environment -c Release -f $target --no-build --no-restore `
                 --results-directory $results --logger "trx;LogFileName=$file"
             $report = [xml](Get-Content -LiteralPath (Join-Path $results $file) -Raw)
             if ([int]$report.TestRun.ResultSummary.Counters.executed -lt 1) {
@@ -105,7 +119,10 @@ try {
             }
         }
     }
-    Write-Host "已验证 $($tests.Count) 个测试项目和 $($libraries.Count) 个库，包目录为 $packages"
+    $verified = Join-Path $PWD 'artifacts/packages'
+    [void][IO.Directory]::CreateDirectory($verified)
+    Get-ChildItem $packages -File -Filter '*nupkg' | Copy-Item -Destination $verified
+    Write-Host "已验证 $($tests.Count) 个测试项目、$($libraries.Count) 个库和 $($templates.Count) 个模板，包目录为 $verified"
 }
 finally {
     Pop-Location

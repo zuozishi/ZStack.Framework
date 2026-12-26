@@ -1,6 +1,6 @@
 # ZStack.Framework
 
-面向 .NET 10 和 .NET 11 的独立扩展。当前为重写的第一阶段，提供两个可单独引用的运行库、两个示例及自动化测试。应用负责构建宿主、启用所需功能和安排中间件顺序。
+面向 .NET 10 和 .NET 11 的独立扩展和项目模板。应用负责构建宿主、启用所需功能和安排中间件顺序。
 
 | 运行库 | 入口 | 功能 |
 |---|---|---|
@@ -9,7 +9,21 @@
 
 两个包互不依赖。仅引用包不会注册服务、映射端点或加载配置。`0.0.0-local` 仅供本地验证。
 
-## 开始使用
+## 项目模板
+
+| 模板 | 生成内容 | 选项 |
+|---|---|---|
+| [`zstack-console`](templates/ConsoleApp/README.md) | 通用宿主、目录配置、启动校验、日志和退出码 | `-f net10.0` 或 `-f net11.0` |
+| [`zstack-webapi`](templates/WebApi/README.md) | 控制器、健康端点、Problem Details、可执行的 xUnit 测试 | 同上，加 `--directory-config` 启用目录配置 |
+
+两个模板默认生成 `net10.0` 项目。当前版本为本地预览，先按[模板使用说明](templates/README.md)安装本次打包的模板并指定本地还原源。
+
+```powershell
+dotnet new zstack-console -n ImportJob --no-update-check
+dotnet new zstack-webapi -n Orders.Api -f net11.0 --directory-config --no-update-check
+```
+
+## 开发和验证
 
 在仓库根目录使用 [global.json](global.json) 指定范围内的 .NET 11 SDK。双目标测试需要安装 .NET 和 ASP.NET Core 10、11 运行时。
 
@@ -21,7 +35,7 @@ dotnet test ZStack.Framework.slnx -c Release --no-build
 
 使用 PowerShell 7 运行与 CI 相同的检查。脚本先构建并打包，核对各目标的 DLL、PDB 和包说明。随后在独立缓存中还原本次生成的包，比较文件哈希，验证两个示例分别引用单个包、Web 测试组合引用两个包。最后针对这些包逐项目、逐目标运行测试，任一组未执行用例即报错。
 
-测试报告位于 `artifacts/results`，主包与符号包位于 `artifacts/packages`。脚本不会发布包。
+模板测试会在临时目录安装本次打出的模板，在两个目标框架上生成控制台、最小 Web 和带目录配置的 Web 项目。测试覆盖还原、运行、发布和从其他工作目录启动。测试报告位于 `artifacts/results`。验证通过后，两个运行库、符号包和两个模板包写入 `artifacts/packages`。脚本不会发布包。
 
 ```powershell
 pwsh -NoProfile -File ./eng/verify.ps1
@@ -59,6 +73,6 @@ dotnet run --project samples/WebApi -f net10.0 -- --urls http://127.0.0.1:5080
 - [模块边界与迁移](docs/architecture/模块边界与迁移.md) 记录旧包去向、调用替换和回退条件。
 - [原型验证与验收](docs/architecture/原型验证与验收.md) 列出各阶段验收要求。[旧版架构复盘](docs/review/架构复盘.md) 基于 `net10` 分支的 `9a794de`。
 
-当前未提供新版 `dotnet new` 模板或第三方集成。旧版依赖 `Inject()`、`UseZStackInject()` 或全局 `App` 的应用需要按迁移文档调整入口。
+第三方集成仍在后续阶段。旧版依赖 `Inject()`、`UseZStackInject()` 或全局 `App` 的应用需要按迁移文档调整入口。
 
 [MIT License](LICENSE) · [中文译文](LICENSE.zh)

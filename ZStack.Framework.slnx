@@ -6,6 +6,13 @@
   <Folder Name="/tests/">
     <Project Path="tests/ZStack.AspNetCore.Tests/ZStack.AspNetCore.Tests.csproj" />
     <Project Path="tests/ZStack.Configuration.Tests/ZStack.Configuration.Tests.csproj" />
+    <Project Path="tests/ZStack.TemplateTests/ZStack.TemplateTests.csproj" />
+  </Folder>
+  <Folder Name="/templates/">
+    <File Path="templates/Template.props" />
+    <File Path="templates/README.md" />
+    <Project Path="templates/ConsoleApp/ZStack.Framework.Templates.ConsoleApp.csproj" />
+    <Project Path="templates/WebApi/ZStack.Framework.Templates.WebApi.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Console/Console.csproj" />

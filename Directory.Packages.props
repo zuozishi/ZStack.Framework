@@ -1,16 +1,21 @@
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <ExtensionsVersion Condition="'$(TargetFramework)' == 'net10.0'">10.0.16</ExtensionsVersion>
-    <ExtensionsVersion Condition="'$(TargetFramework)' == 'net11.0'">11.0.1</ExtensionsVersion>
+    <ExtensionsVersion10>10.0.16</ExtensionsVersion10>
+    <ExtensionsVersion11>11.0.1</ExtensionsVersion11>
+    <ExtensionsVersion Condition="'$(TargetFramework)' == 'net10.0'">$(ExtensionsVersion10)</ExtensionsVersion>
+    <ExtensionsVersion Condition="'$(TargetFramework)' == 'net11.0'">$(ExtensionsVersion11)</ExtensionsVersion>
+    <TestSdkVersion>18.12.1</TestSdkVersion>
+    <XunitVersion>3.2.2</XunitVersion>
+    <XunitRunnerVersion>3.1.5</XunitRunnerVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="$(ExtensionsVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="$(ExtensionsVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Ini" Version="$(ExtensionsVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="$(ExtensionsVersion)" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.1" />
-    <PackageVersion Include="xunit.v3" Version="3.2.2" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="$(TestSdkVersion)" />
+    <PackageVersion Include="xunit.v3" Version="$(XunitVersion)" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="$(XunitRunnerVersion)" />
   </ItemGroup>
 </Project>

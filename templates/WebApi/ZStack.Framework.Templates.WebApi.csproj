@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../Template.props" />
+  <PropertyGroup>
+    <Description>zstack-webapi 控制器、健康检查、Problem Details、可选目录配置和端到端测试。</Description>
+  </PropertyGroup>
+</Project>

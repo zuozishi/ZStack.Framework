@@ -1,0 +1,12 @@
+{
+  "symbolInfo": {
+    "Framework": {
+      "longName": "framework",
+      "shortName": "f"
+    },
+    "DirectoryConfiguration": {
+      "longName": "directory-config",
+      "shortName": "dc"
+    }
+  }
+}

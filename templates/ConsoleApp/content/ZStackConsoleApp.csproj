@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>__FRAMEWORK__</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ZStack.Configuration" Version="[__ZSTACK__]" />
+    <!--#if (Framework == "net10.0") -->
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="__HOST10__" />
+    <!--#else -->
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="__HOST11__" />
+    <!--#endif -->
+    <None Update="Configuration/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>__FRAMEWORK__</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ZStack.AspNetCore" Version="[__ZSTACK__]" />
+    <!--#if (DirectoryConfiguration) -->
+    <PackageReference Include="ZStack.Configuration" Version="[__ZSTACK__]" />
+    <Content Update="Configuration/**/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Configuration/**/*.ini" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!--#endif -->
+  </ItemGroup>
+</Project>
