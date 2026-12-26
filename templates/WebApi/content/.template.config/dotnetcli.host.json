@@ -16,6 +16,14 @@
       "longName": "qingtui",
       "shortName": "qt"
     },
+    "EnableExceptions": {
+      "longName": "exceptions",
+      "shortName": "ex"
+    },
+    "EnableUnifyResult": {
+      "longName": "unify-result",
+      "shortName": "ur"
+    },
     "EnableOpenApi": {
       "longName": "openapi",
       "shortName": "oa"

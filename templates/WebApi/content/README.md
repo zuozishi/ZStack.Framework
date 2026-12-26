@@ -13,7 +13,7 @@ dotnet publish src -c Release --no-restore
 |---|---|
 | `/api/health` | 200，返回 `{"status":"ok"}` |
 | `/api/orders/1` | 200，返回订单 |
-| `/api/orders/0` | 400，校验失败，错误码为 `validation_failed` |
+| `/api/orders/0` | 400，订单编号校验失败 |
 | `/api/orders/2` | 404，订单不存在 |
 
 测试使用本机动态端口。模拟身份、受保护端点和异常探针均只在测试宿主中启用。实际应用需自行选择认证和授权方案。

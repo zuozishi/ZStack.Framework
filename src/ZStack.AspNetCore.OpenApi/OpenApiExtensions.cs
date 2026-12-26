@@ -25,6 +25,9 @@ public static class OpenApiExtensions
             {
                 services.AddOpenApi(name, options =>
                 {
+                    // .NET 10 为泛型实参中的数组生成带 [] 的名称，不能作为 OpenAPI 组件键。
+                    var createId = options.CreateSchemaReferenceId;
+                    options.CreateSchemaReferenceId = info => createId(info)?.Replace("[]", "-Array", StringComparison.Ordinal);
                     options.ShouldInclude = api =>
                         name.Equals(api.GroupName ?? OpenApiSettings.DefaultGroup, StringComparison.OrdinalIgnoreCase);
                     options.AddDocumentTransformer((document, _, _) =>

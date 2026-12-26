@@ -89,7 +89,7 @@ public sealed class ApiHost : IAsyncLifetime
         await _app.DisposeAsync();
     }
 
-    private sealed class BusinessErrorHandler : IExceptionHandler
+    internal sealed class BusinessErrorHandler : IExceptionHandler
     {
         public ValueTask<bool> TryHandleAsync(
             HttpContext httpContext, Exception exception, CancellationToken cancellationToken)

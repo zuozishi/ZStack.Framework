@@ -56,6 +56,8 @@ app.Run();
 
 两个路径前缀必须不同，可以互相嵌套，如 `/docs` 和 `/docs/specs`。前缀用斜线开头、末尾不加斜线，路径段只允许英文字母、数字、下划线和短横线。映射界面时，保留 `scalar.js`、`scalar.aspnetcore.js` 和 `favicon.svg` 给本地资源使用。未知分组的文档及界面链接在通过授权后返回 404。
 
+统一响应包含数组时，请检查客户端使用的模型引用。例如 .NET 10 默认可能生成 `RESTfulResultOfOrder[]`。根据 [OpenAPI 组件命名规则](https://spec.openapis.org/oas/v3.1.1.html#components-object)，本包通过 [CreateSchemaReferenceId](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/openapi/customize-openapi?view=aspnetcore-10.0) 将名称中的 `[]` 替换为 `-Array`。订单列表的引用因此变为 `RESTfulResultOfOrder-Array`，JSON 正文和数组类型保持不变。
+
 ## 3. 设置访问范围
 
 `Environments` 替换默认允许列表。仅添加 `AuthorizationPolicy` 时仍然只在开发环境映射。若允许生产环境且未指定策略，访问权限取决于宿主的授权设置，可能公开文档。建议先配置认证与具名策略，再扩大允许环境。

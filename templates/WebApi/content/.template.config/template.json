@@ -83,6 +83,20 @@
       "defaultValue": "false",
       "defaultIfOptionWithoutValue": "true"
     },
+    "EnableExceptions": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "将业务异常映射到 HTTP 错误，订单不存在时返回业务码 10001。",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
+    "EnableUnifyResult": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "为订单控制器启用统一 JSON 响应，保留 HTTP 状态和原始健康检查。",
+      "defaultValue": "false",
+      "defaultIfOptionWithoutValue": "true"
+    },
     "EnableOpenApi": {
       "type": "parameter",
       "datatype": "bool",
@@ -180,6 +194,12 @@
   "sources": [
     {
       "modifiers": [
+        {
+          "condition": "(!EnableExceptions && !EnableUnifyResult)",
+          "exclude": [
+            "RESULTS.md"
+          ]
+        },
         {
           "condition": "(!UseOpenApi)",
           "exclude": [

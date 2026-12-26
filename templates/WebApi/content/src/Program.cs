@@ -2,7 +2,14 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using ZStack.Hangfire.AspNetCore;
 #endif
+#if (EnableExceptions)
+using ZStack.AspNetCore.Exceptions;
+#else
 using ZStack.AspNetCore;
+#endif
+#if (EnableUnifyResult)
+using ZStack.AspNetCore.UnifyResult;
+#endif
 #if (UseOpenApi)
 using ZStack.AspNetCore.OpenApi;
 #endif
@@ -149,7 +156,14 @@ public static class OrdersApplication
 #if (UseOpenApi)
         builder.Services.AddZStackOpenApi(builder.Configuration.GetSection("OpenApi"));
 #endif
+#if (EnableExceptions)
+        builder.Services.AddZStackExceptions();
+#else
         builder.Services.AddZStackProblemDetails();
+#endif
+#if (EnableUnifyResult)
+        builder.Services.AddZStackUnifyResult();
+#endif
         return builder;
     }
 

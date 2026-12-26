@@ -1,5 +1,11 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
+#if (EnableExceptions)
+using ZStack.Exceptions;
+#endif
+#if (EnableUnifyResult)
+using ZStack.AspNetCore.UnifyResult;
+#endif
 #if (DirectoryConfiguration)
 using Microsoft.Extensions.Options;
 #endif
@@ -7,6 +13,9 @@ using Microsoft.Extensions.Options;
 namespace ZStackWebApi.Controllers;
 
 [ApiController]
+#if (EnableUnifyResult)
+[UnifyResult]
+#endif
 [Route("api/orders")]
 #if (DirectoryConfiguration)
 public sealed class OrdersController(IOptions<OrderOptions> options) : ControllerBase
@@ -25,7 +34,11 @@ public sealed class OrdersController : ControllerBase
     {
         if (id != 1)
         {
+#if (EnableExceptions)
+            throw Oops.Business(10001, "Order not found", StatusCodes.Status404NotFound);
+#else
             return NotFound();
+#endif
         }
 
 #if (DirectoryConfiguration)

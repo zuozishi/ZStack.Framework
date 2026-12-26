@@ -6,7 +6,7 @@ using static ZStack.TemplateTests.TemplatePackages;
 
 namespace ZStack.TemplateTests;
 
-public sealed class TemplateTests(TemplatePackages packages) : IClassFixture<TemplatePackages>
+public sealed partial class TemplateTests(TemplatePackages packages) : IClassFixture<TemplatePackages>
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

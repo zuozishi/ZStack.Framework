@@ -92,6 +92,65 @@ public sealed class HostIsolationTests
         Assert.Equal("validation_failed", body.Extensions["code"]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HandlerRegistrationKeepsTheFallbackLast(bool registerDefaultsFirst)
+    {
+        var builder = ApiHost.CreateBuilder();
+        var services = builder.Services;
+        if (registerDefaultsFirst)
+        {
+            services.AddZStackProblemDetails();
+        }
+        services.AddExceptionHandler<CustomHandler>();
+        services.AddKeyedSingleton<IExceptionHandler, ApiHost.BusinessErrorHandler>("audit");
+        services.AddZStackExceptionHandler<ApiHost.BusinessErrorHandler>();
+        var count = services.Count;
+        services.AddZStackProblemDetails().AddZStackExceptionHandler<ApiHost.BusinessErrorHandler>();
+        Assert.Equal(count, services.Count);
+
+        await using var app = builder.Build();
+        var handlers = app.Services.GetServices<IExceptionHandler>().ToArray();
+        Assert.Equal(3, handlers.Length);
+        Assert.IsType<CustomHandler>(handlers[0]);
+        Assert.IsType<ApiHost.BusinessErrorHandler>(handlers[1]);
+        Assert.NotSame(handlers[1], app.Services.GetRequiredKeyedService<IExceptionHandler>("audit"));
+
+        app.UseExceptionHandler();
+        app.MapGet("/conflict", () => Task.FromException<string>(new OrderConflictException()));
+        await app.StartAsync(Token);
+        using var client = ApiHost.Connect(app);
+        using var response = await client.GetAsync("/conflict", Token);
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task FallbackResolvesTheProblemWriterInTheRequestScope()
+    {
+        var builder = ApiHost.CreateBuilder();
+        builder.Services.AddZStackProblemDetails();
+        builder.Services.AddScoped<IProblemDetailsService, RequestProblems>();
+        await using var app = builder.Build();
+        app.UseExceptionHandler();
+        app.MapGet("/fault", () => Task.FromException<string>(new InvalidOperationException()));
+        await app.StartAsync(Token);
+        using var client = ApiHost.Connect(app);
+        using var first = await client.GetAsync("/fault", Token);
+        using var second = await client.GetAsync("/fault", Token);
+        Assert.Equal(System.Net.HttpStatusCode.InternalServerError, first.StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.InternalServerError, second.StatusCode);
+        Assert.NotEqual(await first.Content.ReadAsStringAsync(Token), await second.Content.ReadAsStringAsync(Token));
+    }
+
+    private sealed class RequestProblems : IProblemDetailsService
+    {
+        private readonly string _id = Guid.NewGuid().ToString("N");
+
+        public ValueTask WriteAsync(ProblemDetailsContext context) =>
+            new(context.HttpContext.Response.WriteAsync(_id, context.HttpContext.RequestAborted));
+    }
+
     private static WebApplication BuildWebApp(string root)
     {
         var builder = ApiHost.CreateBuilder(root);

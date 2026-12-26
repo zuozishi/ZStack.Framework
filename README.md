@@ -6,6 +6,9 @@
 |---|---|---|
 | [ZStack.Configuration](src/ZStack.Configuration/README.md) | `builder.AddZStackDirectoryDefaults()` | 按环境合并 JSON 和 INI，补齐宿主缺少的配置键 |
 | [ZStack.AspNetCore](src/ZStack.AspNetCore/README.md) | `services.AddZStackProblemDetails()` | 处理未捕获异常和 MVC 模型验证失败，保留应用返回的状态码与正文 |
+| [ZStack.Exceptions](src/ZStack.Exceptions/README.md) | `Oops.Business(10001, "订单不存在", 404)` | 将业务码、建议状态和公开提示分开，仅依赖 .NET 运行库 |
+| [ZStack.AspNetCore.Exceptions](src/ZStack.AspNetCore.Exceptions/README.md) | `services.AddZStackExceptions()` | 将业务异常映射到 Problem Details，保留通用 500 处理 |
+| [ZStack.AspNetCore.UnifyResult](src/ZStack.AspNetCore.UnifyResult/README.md) | `services.AddZStackUnifyResult()` | 为指定的控制器和 Minimal API 提供统一响应、分页附加数据和 OpenAPI 元数据 |
 | [ZStack.AspNetCore.OpenApi](src/ZStack.AspNetCore.OpenApi/README.md) | `AddZStackOpenApi()`、`MapZStackOpenApi()` | 按分组生成 JSON 文档，默认仅开发环境可用 |
 | [ZStack.AspNetCore.Scalar](src/ZStack.AspNetCore.Scalar/README.md) | `app.MapZStackScalar()` | 提供交互文档，沿用 OpenAPI 的分组、环境和授权策略 |
 | [ZStack.Extensions](src/ZStack.Extensions/README.md) | `using ZStack.Extensions;` | 对象差异、日期和数值转换、查询参数、JSON 与集合工具，无额外包依赖 |
@@ -105,6 +108,27 @@ dotnet run --project samples/WebApi -f net10.0 -- --urls http://127.0.0.1:5080
 | `/api/orders/2` | 404，保留控制器的 NotFound 语义 |
 
 启用异常处理需要同时注册服务和调用 `app.UseExceptionHandler()`。认证、授权、OpenAPI、缓存、日志后端等由宿主选择。测试中的模拟身份仅存在于测试项目中。
+
+## 业务异常与统一响应示例
+
+[Web API 模板](templates/README.md#选配业务异常与统一响应)支持独立使用 `--exceptions` 和 `--unify-result`。已有项目可参照[示例入口](samples/ApiResultsDemo/Program.cs)和[订单控制器](samples/ApiResultsDemo/OrdersController.cs)组合这些包。
+
+```sh
+dotnet run --project samples/ApiResultsDemo -f net10.0 -- --environment Development --urls http://127.0.0.1:5080
+```
+
+在 [Scalar](http://127.0.0.1:5080/scalar/) 或 HTTP 客户端中比较以下 GET 请求。
+
+| 路径 | HTTP 状态 | 返回内容 |
+|---|---|---|
+| `/api/health` | 200 | 直接返回 `{"status":"ok"}` |
+| `/api/orders?page=1&pageSize=2` | 200 | `result` 包含两笔订单，`extras` 包含页码、页大小与总数 |
+| `/api/orders?page=0` | 400 | 统一错误，省略无效输入与原始校验信息 |
+| `/api/orders/999` | 404 | 统一错误，`code` 为 10001，`message` 为“订单不存在” |
+| `/api/orders/raw/999` | 404 | 同一业务错误按 Problem Details 输出，公开提示在 `detail` |
+| `/api/inventory/999` | 404 | Minimal API 的统一错误，`code` 为 20001 |
+
+[业务异常迁移指南](docs/migration/Exceptions.md)说明旧 `Oops` 入口的公开范围。[统一响应迁移指南](docs/migration/UnifyResult.md)说明逐端点启用、具名提供器和跳过包装的方法。
 
 ## OpenAPI 与 Scalar 示例
 

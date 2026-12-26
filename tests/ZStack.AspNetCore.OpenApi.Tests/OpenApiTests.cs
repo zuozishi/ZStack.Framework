@@ -307,6 +307,31 @@ public sealed class OpenApiTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/gateway/openapi/default.json", Token)).StatusCode);
     }
 
+    [Fact]
+    public async Task Generic_array_responses_have_valid_schema_names_and_resolvable_references()
+    {
+        await using var app = Build();
+        app.MapGet("/list", () => new Envelope<Entry[]>([new Entry(1)]));
+        app.MapZStackOpenApi();
+        await app.StartAsync(Token);
+
+        using var client = Connect(app);
+        var document = JsonElement.Parse(await client.GetStringAsync("/openapi/default.json", Token));
+        var schemas = document.GetProperty("components").GetProperty("schemas");
+        Assert.All(schemas.EnumerateObject(), schema => Assert.Matches("^[A-Za-z0-9._-]+$", schema.Name));
+        var reference = document.GetProperty("paths").GetProperty("/list").GetProperty("get")
+            .GetProperty("responses").GetProperty("200").GetProperty("content")
+            .GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString();
+        var envelope = schemas.GetProperty(reference!.Split('/')[^1]);
+        var result = envelope.GetProperty("properties").GetProperty("result");
+        var itemRef = result.GetProperty("items").GetProperty("$ref").GetString();
+        var item = schemas.GetProperty(itemRef!.Split('/')[^1]);
+        Assert.True(item.GetProperty("properties").TryGetProperty("id", out _));
+    }
+
+    private sealed record Envelope<T>(T Result);
+    private sealed record Entry(int Id);
+
     private static IConfigurationSection Section(string json)
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes("{\"OpenApi\":" + json + "}"));

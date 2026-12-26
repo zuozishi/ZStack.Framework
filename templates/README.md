@@ -8,6 +8,18 @@
 
 目标框架可选 `-f net10.0` 或 `-f net11.0`，默认 `net10.0`。使用 .NET 11 SDK 构建仓库。仅生成 .NET 10 应用时也可使用 .NET 10 SDK。
 
+## 选配业务异常与统一响应
+
+Web API 模板默认直接返回订单。`--exceptions` 为订单不存在的情况指定业务码 10001，`--unify-result` 对订单控制器启用统一响应。可独立使用，也可一起使用。健康检查始终返回原始 JSON。
+
+```sh
+dotnet new zstack-webapi -n Orders.Api --exceptions --unify-result --scalar
+dotnet test Orders.Api
+dotnet run --project Orders.Api/src -- --environment Development --urls http://127.0.0.1:5080
+```
+
+访问 `/api/orders/1` 查看成功结果。访问 `/api/orders/2` 会收到 HTTP 404 和业务码 10001。生成目录中的 `RESULTS.md` 列出不同组合及错误消息的公开范围。
+
 ## 选配接口文档
 
 仅 Web API 模板提供文档选项。`--openapi` 生成 JSON 文档，`--scalar` 同时提供 JSON 和交互界面。两者均未指定时不引入文档依赖。

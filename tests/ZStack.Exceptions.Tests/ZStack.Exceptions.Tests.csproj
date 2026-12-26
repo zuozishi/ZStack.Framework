@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/ZStack.Exceptions/ZStack.Exceptions.csproj" />
+    <ProjectReference Include="../../src/ZStack.AspNetCore.Exceptions/ZStack.AspNetCore.Exceptions.csproj" />
+  </ItemGroup>
+</Project>

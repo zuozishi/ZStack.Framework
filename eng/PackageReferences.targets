@@ -9,6 +9,9 @@
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.QingTui.AspNetCore'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Configuration'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Exceptions'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore.Exceptions'))" />
+    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore.UnifyResult'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore.OpenApi'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore.Scalar'))" />
     <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Extensions'))" />

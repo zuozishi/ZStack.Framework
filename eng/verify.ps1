@@ -33,8 +33,8 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         ConvertFrom-Json -AsHashtable
     foreach ($target in $targets) {
         $dependencies = $assets.targets[$target]
-        if ($name -in 'ZStack.Extensions', 'ExtensionsDemo' -and $dependencies.Count -ne $expected.Count) {
-            throw "$name ($target) 应仅依赖 .NET 运行库和所选的 ZStack.Extensions 包。"
+        if ($name -in 'ZStack.Extensions', 'ExtensionsDemo', 'ZStack.Exceptions' -and $dependencies.Count -ne $expected.Count) {
+            throw "$name ($target) 应仅依赖 .NET 运行库和显式选择的 ZStack 包。"
         }
         foreach ($library in $expected) {
             if ($dependencies["$library/$version"].type -ne 'package') {
@@ -242,6 +242,7 @@ try {
     if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
     $libraries = @('ZStack.Caching', 'ZStack.Caching.Redis', 'ZStack.Logging.Serilog',
         'ZStack.Extensions', 'ZStack.AspNetCore.OpenApi', 'ZStack.AspNetCore.Scalar',
+        'ZStack.Exceptions', 'ZStack.AspNetCore.Exceptions', 'ZStack.AspNetCore.UnifyResult',
         'ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore',
         'ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis',
         'ZStack.QingTui', 'ZStack.QingTui.AspNetCore', 'ZStack.QingTui.Redis',
@@ -363,6 +364,15 @@ try {
     $docs = @('ZStack.AspNetCore.OpenApi', 'ZStack.AspNetCore.Scalar')
     Test-ZStackConsumer $build 'OpenApiDemo' $version $targets $docs
     Test-ZStackConsumer $build 'ZStack.AspNetCore.OpenApi.Tests' $version $targets $docs
+    Test-ZStackConsumer $build 'ZStack.Exceptions' $version $targets @()
+    $errors = @('ZStack.AspNetCore', 'ZStack.Exceptions')
+    Test-ZStackConsumer $build 'ZStack.AspNetCore.Exceptions' $version $targets $errors
+    $errors += 'ZStack.AspNetCore.Exceptions'
+    Test-ZStackConsumer $build 'ZStack.Exceptions.Tests' $version $targets $errors
+    Test-ZStackConsumer $build 'ZStack.AspNetCore.UnifyResult' $version $targets @('ZStack.AspNetCore')
+    Test-ZStackConsumer $build 'ZStack.AspNetCore.UnifyResult.Tests' $version $targets @(
+        'ZStack.AspNetCore', 'ZStack.AspNetCore.UnifyResult', 'ZStack.AspNetCore.OpenApi')
+    Test-ZStackConsumer $build 'ApiResultsDemo' $version $targets ($errors + $docs + 'ZStack.AspNetCore.UnifyResult')
     Test-ZStackConsumer $build 'ZStack.Configuration.Tests' $version $targets @('ZStack.Configuration')
     Test-ZStackConsumer $build 'ZStack.AspNetCore.Tests' $version $targets @('ZStack.Configuration', 'ZStack.AspNetCore')
     Test-ZStackConsumer $build 'ZStack.Logging.Serilog' $version $targets @()
@@ -450,6 +460,9 @@ try {
         if ($lines -notcontains 'ExtensionsDemo | id=7 status=1 q=a%20b size=1.5 KiB') {
             throw "ExtensionsDemo ($target) 更新、编码或格式化结果异常。"
         }
+        $resultsDemo = Join-Path $build "published/ApiResultsDemo/$target"
+        Invoke-ZStackDotnet publish 'samples/ApiResultsDemo/ApiResultsDemo.csproj' @consumer -f $target `
+            --no-build --no-restore -c Release -o $resultsDemo
         $openApiDemo = Join-Path $build "published/OpenApiDemo/$target"
         Invoke-ZStackDotnet publish 'samples/OpenApiDemo/OpenApiDemo.csproj' @consumer -f $target `
             --no-build --no-restore -c Release -o $openApiDemo

@@ -6,6 +6,8 @@
 
 - `src/ZStack.Configuration` 提供目录默认值，独立于 Web 宿主。
 - `src/ZStack.AspNetCore` 提供可选的 Problem Details 处理，应用自行组织路由和授权。
+- `src/ZStack.Exceptions` 提供独立的业务异常，`src/ZStack.AspNetCore.Exceptions` 将明确公开的 4xx 提示交给 Web 错误处理器。内部异常、上游消息和校验原值不得写入响应。
+- `src/ZStack.AspNetCore.UnifyResult` 仅包装显式标记的端点。保持 HTTP 状态、响应头和 OpenAPI 模型一致。用 `samples/ApiResultsDemo` 对照原始响应和统一响应。Web API 模板可分别启用 `--exceptions` 和 `--unify-result`。
 - `src/ZStack.AspNetCore.OpenApi` 生成分组 JSON，`src/ZStack.AspNetCore.Scalar` 单独提供界面。两个入口共用配置、环境与策略。Web API 模板通过 `--openapi` 或 `--scalar` 选择，默认关闭。
 - `src/ZStack.Extensions` 只依赖 .NET 运行库。工具方法使用显式命名空间，保持时间单位、时区和转换失败行为可验证。
 - `src/ZStack.Caching` 提供 JSON 通用缓存与独立内存后端，`src/ZStack.Caching.Redis` 提供可选共享后端。仅使用本机专用实例进行 [Redis 联调](README.md#通用缓存示例与联调)。缓存诊断使用 ActivitySource 和 Meter，禁止把键、值、前缀和连接写入遥测。

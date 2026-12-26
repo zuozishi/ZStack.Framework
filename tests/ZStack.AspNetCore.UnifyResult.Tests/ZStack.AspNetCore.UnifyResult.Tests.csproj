@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/ZStack.AspNetCore.UnifyResult/ZStack.AspNetCore.UnifyResult.csproj" />
+    <ProjectReference Include="../../src/ZStack.AspNetCore.OpenApi/ZStack.AspNetCore.OpenApi.csproj" />
+  </ItemGroup>
+</Project>

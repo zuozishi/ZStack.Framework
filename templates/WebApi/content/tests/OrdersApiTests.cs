@@ -140,24 +140,46 @@ public sealed class OrdersApiTests : IAsyncLifetime
         var health = await _client.GetFromJsonAsync<JsonElement>("/api/health", Token);
         Assert.Equal("ok", health.GetProperty("status").GetString());
         var order = await _client.GetFromJsonAsync<JsonElement>("/api/orders/1", Token);
+#if (EnableUnifyResult)
+        Assert.True(order.GetProperty("success").GetBoolean());
+        Assert.Equal(200, order.GetProperty("code").GetInt32());
+        Assert.False(string.IsNullOrWhiteSpace(order.GetProperty("traceId").GetString()));
+        order = order.GetProperty("result");
+#endif
         Assert.Equal(1, order.GetProperty("id").GetInt32());
         Assert.False(string.IsNullOrWhiteSpace(order.GetProperty("status").GetString()));
     }
 
+#if (EnableUnifyResult)
+    [Fact]
+    public async Task InvalidOrderNumberKeepsBadRequest()
+    {
+        using var response = await _client.GetAsync("/api/orders/0", Token);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        var error = await response.Content.ReadFromJsonAsync<JsonElement>(Token);
+        Assert.False(error.GetProperty("success").GetBoolean());
+        Assert.Equal(400, error.GetProperty("code").GetInt32());
+        Assert.False(string.IsNullOrEmpty(error.GetProperty("traceId").GetString()));
+    }
+
+#endif
     [Theory]
+#if (!EnableUnifyResult)
     [InlineData("/api/orders/0", 400, "validation_failed")]
+#endif
     [InlineData("/fault", 500, "internal_error")]
     public async Task ErrorsContainOnlyPublicDetails(string path, int status, string code)
     {
         using var response = await _client.GetAsync(path, Token);
         Assert.Equal(status, (int)response.StatusCode);
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         var body = await response.Content.ReadAsStringAsync(Token);
         Assert.DoesNotContain("test-private-value", body);
         using var json = JsonDocument.Parse(body);
+        Assert.False(string.IsNullOrEmpty(json.RootElement.GetProperty("traceId").GetString()));
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(code, json.RootElement.GetProperty("code").GetString());
         Assert.Equal(status, json.RootElement.GetProperty("status").GetInt32());
-        Assert.False(string.IsNullOrEmpty(json.RootElement.GetProperty("traceId").GetString()));
     }
 
     [Fact]
@@ -165,6 +187,27 @@ public sealed class OrdersApiTests : IAsyncLifetime
     {
         using var response = await _client.GetAsync("/api/orders/2", Token);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+#if (EnableExceptions || EnableUnifyResult)
+        var error = await response.Content.ReadFromJsonAsync<JsonElement>(Token);
+        Assert.False(string.IsNullOrWhiteSpace(error.GetProperty("traceId").GetString()));
+#if (EnableUnifyResult)
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.False(error.GetProperty("success").GetBoolean());
+#else
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(404, error.GetProperty("status").GetInt32());
+#endif
+#if (EnableExceptions)
+        Assert.Equal(10001, error.GetProperty("code").GetInt32());
+#if (EnableUnifyResult)
+        Assert.Equal("Order not found", error.GetProperty("message").GetString());
+#else
+        Assert.Equal("Order not found", error.GetProperty("detail").GetString());
+#endif
+#else
+        Assert.Equal(404, error.GetProperty("code").GetInt32());
+#endif
+#endif
     }
 
     [Theory]

@@ -72,6 +72,9 @@ public sealed class TemplatePackages : IAsyncLifetime
         var serilog = switches.Contains("--serilog") || switches.Contains("--hangfire-serilog");
         Assert.Equal(serilog, File.Exists(Path.Combine(output, "SERILOG.md")));
         var scalar = switches.Contains("--scalar");
+        var exceptions = switches.Contains("--exceptions");
+        var unify = switches.Contains("--unify-result");
+        Assert.Equal(exceptions || unify, File.Exists(Path.Combine(output, "RESULTS.md")));
         var openApi = scalar || switches.Contains("--openapi");
         Assert.Equal(openApi, File.Exists(Path.Combine(output, "OPENAPI.md")));
         var qingTui = switches.Contains("--qingtui");
@@ -82,6 +85,8 @@ public sealed class TemplatePackages : IAsyncLifetime
         var source = template == "zstack-console" ? output : Path.Combine(output, "src");
         var program = await File.ReadAllTextAsync(Path.Combine(source, "Program.cs"), TestContext.Current.CancellationToken);
         Assert.Equal(serilog ? 1 : 0, program.Split("AddZStackSerilog(").Length - 1);
+        Assert.Equal(exceptions, program.Contains("AddZStackExceptions(", StringComparison.Ordinal));
+        Assert.Equal(unify, program.Contains("AddZStackUnifyResult(", StringComparison.Ordinal));
         Assert.Equal(openApi, program.Contains("AddZStackOpenApi(", StringComparison.Ordinal));
         Assert.Equal(openApi, program.Contains("MapZStackOpenApi(", StringComparison.Ordinal));
         Assert.Equal(scalar, program.Contains("MapZStackScalar(", StringComparison.Ordinal));
