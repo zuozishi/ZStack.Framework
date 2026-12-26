@@ -1,0 +1,15 @@
+{
+  "$schema": "../../schemas/database-deployment.schema.json",
+  "DbConnection": {
+    "ConnectionConfigs": [
+      { "ConfigId": "Main", "DbType": "Sqlite", "ConnectionString": "Data Source=codefirst.db;Mode=ReadWrite" }
+    ]
+  },
+  "DatabaseDeployment": {
+    "Main": [
+      { "Version": 1, "CodeFirst": ["DeploymentModels.CategoryV1"] },
+      { "Version": 2, "Script": "categories/002_seed.sql" },
+      { "Version": 3, "Script": "categories/003_index.sql" }
+    ]
+  }
+}

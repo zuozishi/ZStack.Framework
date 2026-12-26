@@ -36,7 +36,7 @@ dotnet test ZStack.Framework.slnx -c Release --no-build
 
 使用 PowerShell 7 运行与 CI 相同的检查。脚本先构建并打包，核对各目标的 DLL、PDB 和包说明。随后在独立缓存中还原本次生成的包，比较文件哈希，验证三个示例分别引用单个包、Web 测试组合引用两个包，并发布和运行 SQLite 示例。最后针对这些包逐项目、逐目标运行测试，任一组未执行用例即报错。
 
-模板测试会在临时目录安装本次打出的模板，在两个目标框架上生成控制台、最小 Web 和带目录配置的 Web 项目。测试覆盖还原、运行、发布和从其他工作目录启动。测试报告位于 `artifacts/results`。部署验证在隔离目录安装本次打包的工具，试跑主库升级、种子更新、重复执行和租户分表。验证通过后，三个运行库、符号包、两个模板包和部署工具包写入 `artifacts/packages`。脚本不会发布包。
+模板测试会在临时目录安装本次打出的模板，在两个目标框架上生成控制台、最小 Web 和带目录配置的 Web 项目。测试覆盖还原、运行、发布和从其他工作目录启动。测试报告位于 `artifacts/results`。部署验证在隔离目录安装本次打包的工具，试跑主库升级、种子更新、重复执行、租户分表及实体建表。验证通过后，三个运行库、符号包、两个模板包和部署工具包写入 `artifacts/packages`。脚本不会发布包。
 
 ```powershell
 pwsh -NoProfile -File ./eng/verify.ps1
@@ -81,7 +81,7 @@ dotnet run --project samples/SqlSugarDemo -f net11.0
 
 ## 数据库部署工具
 
-[`zstack-db`](tools/ZStack.Database.Deploy/README.md) 由部署流程单独运行。当前支持 SQLite 文件库，读取 [`DbConnection`](schemas/sqlsugar.schema.json) 及 [`DatabaseDeployment`](schemas/database-deployment.schema.json)，每次按 `ConfigId` 选择一个库。应用启动不会执行迁移。
+[`zstack-db`](tools/ZStack.Database.Deploy/README.md) 由部署流程单独运行。提供 SQLite、PostgreSQL、SQL Server、MySQL 和 Oracle 适配器，读取 [`DbConnection`](schemas/sqlsugar.schema.json) 及 [`DatabaseDeployment`](schemas/database-deployment.schema.json)，每次按 `ConfigId` 选择一个库。应用启动不会执行迁移。
 
 在仓库根目录预览[示例清单](samples/DatabaseDeployment/deploy.json)。这两条命令只在内存中试跑，不会创建示例库。
 
@@ -90,7 +90,17 @@ dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config sa
 dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config samples/DatabaseDeployment/deploy.json --source Sales
 ```
 
-`status` 核对版本和脚本校验值。`apply` 提交待执行脚本，首次创建文件需要 `--create`。主库示例包含结构、种子和增量更新。`Sales` 示例按月份建表和索引。完整命令与故障处理见[工具说明](tools/ZStack.Database.Deploy/README.md)。
+`status` 核对版本和脚本校验值。`apply` 提交待执行脚本，首次创建文件需要 `--create`。主库示例包含结构、种子和增量更新。`Sales` 示例按月份建表和索引。SQLite 在内存试跑，服务端数据库的 `plan` 只核对历史。MySQL 与 Oracle 需显式确认部分提交风险。完整命令和各库限制见[工具说明](tools/ZStack.Database.Deploy/README.md)。
+
+[CodeFirst 示例](samples/DatabaseDeployment/codefirst.json)从[版本化实体](samples/DatabaseDeployment/Models/CategoryV1.cs)创建新表，再执行 SQL 种子和索引版本。只加载 `--assembly` 明确指定的可信程序集，已有表的变更使用新 SQL 版本。
+
+```powershell
+dotnet build samples/DatabaseDeployment/Models -c Release -f net10.0
+$model = 'samples/DatabaseDeployment/Models/bin/Release/net10.0/DeploymentModels.dll'
+dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config samples/DatabaseDeployment/codefirst.json --assembly $model
+```
+
+实库联调使用 `eng/verify-server.ps1`。先构建 Release 解决方案，通过 `ZSTACK_TEST_CONNECTION` 提供独立空测试库，再运行 `pwsh -NoProfile -File ./eng/verify-server.ps1 -Provider PostgreSQL -Framework net10.0`。也可选 `SqlServer`、`MySql` 或 `Oracle`。测试会写表并注入主键冲突，仅允许 `zstack_test_` 前缀的专用库或 Oracle 用户。MySQL 与 Oracle 测试会有意留下未完成记录，切勿连接业务库。
 
 ## 设计和迁移
 

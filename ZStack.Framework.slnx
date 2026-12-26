@@ -21,6 +21,7 @@
     <Project Path="templates/WebApi/ZStack.Framework.Templates.WebApi.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/DatabaseDeployment/Models/DeploymentModels.csproj" />
     <Project Path="samples/SqlSugarDemo/SqlSugarDemo.csproj" />
     <Project Path="samples/Console/Console.csproj" />
     <Project Path="samples/WebApi/WebApi.csproj" />
@@ -30,6 +31,7 @@
     <File Path="Directory.Build.props" />
     <File Path="Directory.Packages.props" />
     <File Path="eng/verify.ps1" />
+    <File Path="eng/verify-server.ps1" />
     <File Path="eng/PackageReferences.targets" />
     <File Path="README.md" />
   </Folder>

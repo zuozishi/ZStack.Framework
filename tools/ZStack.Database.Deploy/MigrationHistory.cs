@@ -32,27 +32,7 @@ internal static class MigrationHistory
         cmd.Parameters.Clear();
         cmd.CommandText = $"SELECT version, source, script, checksum, applied_utc FROM main.{Table} ORDER BY version";
         using var reader = cmd.ExecuteReader();
-        var history = new List<string>();
-        while (reader.Read())
-        {
-            if (history.Count >= deployment.Migrations.Count)
-            {
-                throw new HistoryError("清单中缺少已部署版本，请恢复完整历史。");
-            }
-
-            var migration = deployment.Migrations[history.Count];
-            if (reader.GetInt64(0) != migration.Version || reader.GetString(1) != deployment.Source ||
-                reader.GetString(2) != migration.Script || reader.GetString(3) != migration.Checksum ||
-                !DateTimeOffset.TryParseExact(reader.GetString(4), "O", CultureInfo.InvariantCulture,
-                    DateTimeStyles.None, out _))
-            {
-                throw new HistoryError($"版本 {migration.Version} 与目标库历史不匹配。请核对数据源并恢复原清单和脚本。");
-            }
-
-            history.Add(reader.GetString(4));
-        }
-
-        return history;
+        return Migrator.CheckPrefix(reader, deployment);
     }
 
     public static void Create(SqliteTransaction tx)

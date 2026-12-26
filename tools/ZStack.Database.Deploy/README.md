@@ -1,22 +1,38 @@
 # ZStack.Database.Deploy
 
-`zstack-db` 用于部署 SQLite 文件库。它使用与 ZStack.SqlSugar 一致的 `DbConnection:ConnectionConfigs` 数据源名称，每次调用仅处理一个库。应用启动不需要加载本工具。
+`zstack-db` 面向 .NET 10 和 .NET 11。它按版本运行 SqlSugar CodeFirst 和 SQL，每次只处理一个 `ConfigId`。部署流程负责建表、分表、结构升级和种子。Web API 和 Console 启动不执行迁移。
 
-## 适用范围
+## 选择数据库
 
-应用使用 `ZStack.SqlSugar` 读写业务数据，发布流程使用 `zstack-db` 执行审核过的 SQL。工具不会扫描实体或在应用启动时自动同步表。运行库可以由应用选择驱动，部署工具目前仅实现 `DbType=Sqlite` 的文件库。
+| `DbType` | 目标 | `plan` | `apply` 的互斥和提交方式 |
+|---|---|---|---|
+| `Sqlite` | 普通文件 | 在内存副本执行并验证提交 | 先取得写锁，整批事务。新文件需要 `--create` |
+| `PostgreSQL` | 已有库的 `public` 架构 | 只读核对版本 | 事务级 advisory lock，整批事务 |
+| `SqlServer` | 已有库，使用默认架构为 `dbo` 的用户 | 只读核对版本 | 事务级 `sp_getapplock`，整批事务 |
+| `MySql` | 已有库，使用 MySqlConnector | 只读核对版本 | `GET_LOCK` 会话锁，逐版本登记未完成状态 |
+| `Oracle` | 当前用户的既有架构，需有 `DBMS_LOCK` 执行权限 | 只读核对版本 | `DBMS_LOCK.REQUEST` 会话锁，逐版本登记未完成状态。尚未实库验收 |
 
-预览依赖 SQLite 的备份接口，已有库使用写事务串行升级，新库在同一目录创建并移入目标位置。这些操作需要按数据库分别实现和验证。仅替换驱动或更改 `DbType` 无法沿用这些保证。其他引擎请沿用其经过验证的迁移流程。
+`status` 只检查历史和版本指纹。服务端 `plan` 的 `listed` 表示待执行，**不会执行 SQL、校验脚本语法或尝试建表**。在隔离副本演练后再部署。SQLite 的 `planned` 表示已在内存试跑，全库快照需足够内存。实际部署会在锁内重新检查历史，预览不保留锁。
 
-## 从本地包运行
+## 运行仓库示例
 
-在仓库根目录运行 `pwsh -NoProfile -File ./eng/verify.ps1` 后，使用 PowerShell 7 将工具安装到单独目录。示例仅在 `apply --create` 时创建 `samples/DatabaseDeployment/system.db` 或 `sales.db`。
+从仓库根目录运行。只需查看计划时执行前四行。后两行会在示例目录创建 `codefirst.db`，然后核对历史。
+
+```powershell
+dotnet build samples/DatabaseDeployment/Models -c Release -f net10.0
+$model = 'samples/DatabaseDeployment/Models/bin/Release/net10.0/DeploymentModels.dll'
+$config = 'samples/DatabaseDeployment/codefirst.json'
+dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config $config --assembly $model
+dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- apply --config $config --assembly $model --create
+dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- status --config $config --assembly $model --json
+```
+
+从本地包运行时，先执行 `pwsh -NoProfile -File ./eng/verify.ps1`，再把工具安装到独立目录。下面演示原有 SQL 清单，无需实体程序集。
 
 ```powershell
 dotnet tool install ZStack.Database.Deploy --tool-path ./artifacts/db-tools --version 0.0.0-local --source ./artifacts/packages
 $db = './artifacts/db-tools/zstack-db'
 $config = 'samples/DatabaseDeployment/deploy.json'
-& $db status --config $config
 & $db plan --config $config --to 2
 & $db apply --config $config --to 2 --create
 & $db plan --config $config
@@ -26,56 +42,72 @@ $config = 'samples/DatabaseDeployment/deploy.json'
 & $db apply --config $config --source Sales --create
 ```
 
-直接从源码运行预览可用 `dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config samples/DatabaseDeployment/deploy.json`。项目同时支持 .NET 10 和 .NET 11。
+主库 `system.db` 的版本 1 和 2 建表并播种，版本 3 增加订单状态列和索引，版本 4 修订种子。`sales.db` 独立创建 `orders_202601`、`orders_202602` 及索引。重复执行会跳过已登记版本。不同数据库之间不共享事务。
 
-主库版本 1 和 2 创建订单及状态表并插入两条种子。版本 3 添加状态列与索引，版本 4 更新已有状态并加入发货状态。`Sales` 独立创建 `orders_202601` 与 `orders_202602` 并建索引。重复执行 `apply` 会跳过已有版本。不同数据库之间不共享事务。
+## CodeFirst 与 SQL 混合清单
 
-## 编写清单
-
-以下示例可独立使用。将配置保存为 `deploy.json`，在同一目录创建 `001.sql`。
+`--config` 指定含 `DbConnection` 的 JSON。`DatabaseDeployment` 可放在同一文件，也可用 `--manifest` 指向另一个 JSON 根节点。下例使用已有 PostgreSQL 库。连接文件中的空连接串需用 `--connection-env` 覆盖。
 
 ```json
 {
   "DbConnection": {
     "ConnectionConfigs": [
-      { "DbType": "Sqlite", "ConnectionString": "Data Source=orders.db;Mode=ReadWrite" }
+      { "ConfigId": "Main", "DbType": "PostgreSQL", "ConnectionString": "" }
     ]
   },
   "DatabaseDeployment": {
     "Main": [
-      { "Version": 1, "Script": "001.sql", "Shards": ["202601", "202602"] }
+      { "Version": 1, "CodeFirst": ["DeploymentModels.CategoryV1"] },
+      { "Version": 2, "Script": "categories/002_seed.sql" },
+      { "Version": 3, "Script": "categories/003_index.sql" }
     ]
   }
 }
 ```
 
-```sql
-CREATE TABLE orders_{{shard}} (id INTEGER PRIMARY KEY, amount_cents INTEGER NOT NULL);
+```csharp
+using SqlSugar;
+
+namespace DeploymentModels;
+
+[SugarTable("categories")]
+public sealed class CategoryV1
+{
+    [SugarColumn(ColumnName = "id", IsPrimaryKey = true)]
+    public int Id { get; set; }
+
+    [SugarColumn(ColumnName = "label", Length = 80)]
+    public string Label { get; set; } = "";
+}
 ```
 
-- `--config` 指定含 `DbConnection` 的 JSON 文件。可把 `DatabaseDeployment` 放到另一个 JSON 根节点，通过 `--manifest` 指定。工具仅读取指定文件，不合并目录、环境变量、宿主默认值或机密。切勿提交真实凭证。
-- 单库未指定 `ConfigId` 时取 `Main`。多库需要显式命名，名称不允许仅大小写不同。`--source` 默认为 `Main`，按大小写精确选择。仅有租户库时直接传该库名称。
-- 数据库相对路径以配置文件目录为基准。应用运行时可能按工作目录解析，建议两端使用相同绝对路径。目标父目录需存在。`Mode` 可省略或指定 `ReadWrite`、`ReadOnly`。禁用内存库、URI、密码和自定义 VFS。只读连接只允许 `status` 和 `plan`。
-- `Version` 必须为严格递增的正整数，可跳号。`Script` 是相对清单目录的 UTF-8 文件，目录用 `/` 分隔。一个文件可包含多条 SQL 和触发器。分表脚本使用 `{{shard}}`，按 `Shards` 顺序逐项替换，后缀限 1 至 64 个英文字母、数字或下划线。要增加分表，追加新版本并只列出新增后缀。
-- 每个文件库保留一张 `__zstack_migrations`，记录版本、数据源、脚本路径、SHA-256 校验值与 UTC 时间。校验覆盖版本、相对路径、有序后缀和统一换行后的 SQL。清单必须保留全部历史，已发布的版本不能就地改写。修正种子时追加新的更新脚本。
+运行 `zstack-db plan --config deploy.json --assembly DeploymentModels.dll --connection-env DEPLOY_DB`。由部署环境提供 `DEPLOY_DB` 完整连接串，变量不存在时终止。工具不合并宿主的环境变量、配置目录或机密存储。使用的数据库账户应仅拥有目标库所需权限。
 
-## 部署和故障处理
+- 每版选择 `CodeFirst` 或 `Script`，版本号为严格递增的正整数，可以跳号。仅处理 `--source` 选定的配置，默认 `Main`。单项可省略 ID，多项必须显式命名，禁止仅大小写不同的重复名称。仅有租户库时直接指定其名称。
+- `--assembly` 只接受显式提供的可信 DLL。加载程序集可能执行代码，`status` 和 `plan` 也需要信任该 DLL 和依赖。按完整类型名列出公开的非抽象、非泛型 `[SugarTable]` 实体，随程序集提供依赖。请使用兼容的 SqlSugar 版本和目标框架。不会扫描其他程序集。
+- 使用 `SqlSugar.CodeFirst.InitTables` 在当前部署连接上创建新表。尊重 `SugarColumn`、`DbSettings.EnableUnderLine` 及 `SysTable` 优先于 `Tenant` 的归属规则。表名和列名限 1 至 63 个 ASCII 字母、数字、下划线，禁止数字开头及保留前缀 `__zstack_`、`sqlite_`。为跨库兼容，推荐显式小写名称。不同驱动的类型、默认值、索引和自增行为需实库验证。
+- 一个表只声明一次。遇到已存在的目标表会拒绝自动同步。保留已部署版本的实体及其映射，例如 `CategoryV1`。添加列、重命名、修订种子等变更追加新的 SQL 版本。不要把会频繁变动的业务类直接当作历史快照。
+- SQL 相对清单目录解析，使用 UTF-8 和 `/` 分隔目录。SQL 分表版本使用 `"Shards": ["202601", "202602"]` 逐项替换 `{{shard}}`，后缀限 1 至 64 个英文字母、数字、下划线。追加分表时新增版本并只列新增后缀。
+- SQLite 文件相对配置文件目录解析。应用可能按工作目录解析，建议使用同一绝对路径。仅允许普通文件，父目录事先创建。`Mode` 可省略或为 `ReadWrite`、`ReadOnly`。只读源不能部署。禁止 URI、内存库、密码和自定义 VFS。新库先在同目录临时文件完成部署，再移到目标位置，不覆盖已有文件。
+- 各引擎使用对应的 SQL 方言。需要不同 SQL 时为数据源分别提供清单。SQL Server 不支持 `GO`，MySQL 不支持 `DELIMITER`。Oracle 每个脚本一条命令，匿名块从 `BEGIN` 或 `DECLARE` 开始，保留结尾分号，省略 SQL*Plus 的 `/`。
 
-1. 备份并验证可恢复性，核对实际目标路径。仅使用可信数据库、清单和审核过的 SQL，避免误删对象或业务数据。接管已有库前先在副本上核对结构和种子，编写匹配现状的首版脚本。工具不会推断已执行版本或自动生成结构差异。
-2. `status` 仅读取历史。`plan` 把已有库复制到内存，或从空内存库开始，在副本执行选定版本并验证提交。预览需要容纳全库的内存，不保留快照或锁。实际数据、时间和锁竞争可能改变执行结果。
-3. `apply` 在写事务内重新校验历史，一次提交本次所有待执行脚本及历史。任一步失败会回滚整批。新库须显式加 `--create`，先在同目录临时文件完成部署，再移到目标位置，不覆盖已有文件。该参数对已有库仍执行正常升级。
-4. 工具自行控制事务，启用外键。脚本不可自行控制事务、附加数据库、直接操作历史表、加载扩展或使用临时表和虚拟表。仅允许只读的 `PRAGMA quick_check`。触发器和视图定义中禁止出现保留名称 `__zstack_migrations`。限制用于防误操作，不提供不可信 SQL 的安全沙箱。
-5. `--to` 指定清单中已有的目标版本，默认最新。禁止降级。已提交变更通过追加修复版本或按备份流程恢复。校验失败时先找回原脚本和清单并核对数据源，勿清空历史。`--timeout` 控制等待锁的秒数，默认 5，范围 1 至 3600。它不限制脚本总耗时。
+## 发布和故障恢复
+
+1. 核对实际库和备份，优先在副本演练。接管已有表时用符合现状的 SQL 作为起始版本，工具不推断历史。所有脚本须由部署方审核。禁止手动提交、切库或改写迁移历史。服务端会保守拦截部分关键字，注释和字符串也可能触发，不能替代数据库权限隔离。
+2. `--to` 指定清单内的目标版本，默认最新。`--timeout` 是等待部署锁的秒数，默认 5，范围 1 至 3600。SQLite 同时启用外键和脚本授权检查，禁止附加数据库、加载扩展、临时表、虚拟表以及除 `quick_check` 之外的 PRAGMA。触发器与视图定义中不能包含历史表保留名。
+3. SQLite、PostgreSQL、SQL Server 把可参与事务的操作与历史一同提交。失败时整批回滚。仅使用能参加当前事务的 DDL。序列、外部调用和其他事务外副作用需要单独处理。
+4. [MySQL](https://dev.mysql.com/doc/refman/8.4/en/implicit-commit.html) 和 [Oracle](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/Types-of-SQL-Statements.html) 的 DDL 可能隐式提交。`apply` 必须加 `--allow-non-transactional`。每版本先提交 `applied_utc IS NULL` 的记录，成功后填入时间。失败或中断可能已产生部分变更，后续命令遇到未完成记录返回 3。先停止其他写入并核对实际对象及数据，按备份流程恢复到部署前一致状态，再重试。禁止直接清空历史或盲目重放脚本。
+5. `__zstack_migrations` 保存版本、来源、步骤名称、SHA-256 校验值和 UTC 时间。SQLite 旧版 SQL 校验值保持兼容。SQL 指纹覆盖版本、相对路径、后缀顺序和统一换行后的内容。CodeFirst 指纹覆盖版本、驱动、下划线规则、类型名和映射。校验失败时恢复当时的清单、脚本和模型。历史核验不能发现所有手工改表。禁止降级，已提交的修正使用新的前向版本。
 
 ## 自动化
 
-`--json` 将成功报告写入标准输出，失败时将 `code` 和 `message` 写入标准错误。报告中的 `currentVersion` 是目标库实际版本，`targetVersion` 是指定版本。`requiresCreation` 提示目标尚未创建。`steps` 区分 `applied`、`pending`、`deferred`、`planned` 和 `executed`。`changedRows` 为本次试跑或执行中 SQLite 计数的数据变动行数，含触发器影响，不计工具写入的历史。输出包含逻辑名称与相对脚本路径，请避免在名称中使用敏感信息。
+`--json` 将报告写入标准输出，失败时把 `code` 和 `message` 写入标准错误。报告包含 `provider`、`planMode`、`transactionMode`、`currentVersion`、`targetVersion` 和 `steps`。步骤状态为 `applied`、`pending`、`deferred`、`listed`、`planned` 或 `executed`。`tables` 列出实体表，`changedRows` 按驱动返回的数据行数统计，可能为空。避免在逻辑名称、表名和脚本路径中使用敏感信息。
 
 | 退出码 | 含义 |
 |---|---|
 | 0 | 成功，包含无需升级 |
-| 2 | 命令、配置、清单或建库选项无效 |
-| 3 | 历史冲突或拒绝降级 |
-| 4 | 锁等待超时 |
-| 5 | SQL、文件或其他执行错误 |
+| 2 | 命令、配置、清单、程序集或显式确认无效 |
+| 3 | 历史冲突、未完成记录、表名冲突或拒绝降级 |
+| 4 | 获取部署锁失败 |
+| 5 | SQL、驱动、文件或其他执行错误 |
 | 130 | 已取消 |

@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using SqlSugar;
@@ -20,8 +19,7 @@ internal sealed class DataSource(SourceSettings settings, ILoggerFactory? logger
         };
         if (settings.Underline)
         {
-            external.EntityNameService = MapTable;
-            external.EntityService = MapColumn;
+            EntityMapping.UseUnderLine(external);
         }
 
         var client = new SqlSugarClient(new ConnectionConfig
@@ -47,26 +45,6 @@ internal sealed class DataSource(SourceSettings settings, ILoggerFactory? logger
             throw;
         }
     }
-
-    private static void MapTable(Type type, EntityInfo table)
-    {
-        if (type.GetCustomAttribute<SugarTable>() is { } attribute && string.IsNullOrEmpty(attribute.TableName))
-        {
-            table.DbTableName = Underline(table.DbTableName);
-        }
-    }
-
-    private static void MapColumn(PropertyInfo property, EntityColumnInfo column)
-    {
-        if (!column.IsIgnore && property.GetCustomAttribute<SugarColumn>() is { } attribute &&
-            string.IsNullOrEmpty(attribute.ColumnName))
-        {
-            column.DbColumnName = Underline(column.DbColumnName);
-        }
-    }
-
-    private static string Underline(string name) =>
-        name.All(char.IsUpper) ? name.ToLowerInvariant() : UtilMethods.ToUnderLine(name);
 
     public void Dispose()
     {

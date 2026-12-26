@@ -5,7 +5,7 @@ using Microsoft.Data.Sqlite;
 namespace ZStack.Database.Deploy;
 
 internal sealed record Request(string Command, string Config, string? Manifest, string Source, long? Target,
-    bool Create, int Timeout)
+    bool Create, int Timeout, string? Assembly, string? ConnectionEnv, bool AllowNonAtomic)
 {
     public static Request Parse(string[] args)
     {
@@ -15,7 +15,7 @@ internal sealed record Request(string Command, string Config, string? Manifest, 
         }
 
         var flags = new HashSet<string>(StringComparer.Ordinal);
-        string? config = null, manifest = null;
+        string? config = null, manifest = null, assembly = null, env = null;
         var source = "Main";
         long? target = null;
         var timeout = 5;
@@ -27,7 +27,7 @@ internal sealed record Request(string Command, string Config, string? Manifest, 
                 throw new InputError("参数不能重复。");
             }
 
-            if (option is "--create" or "--json")
+            if (option is "--create" or "--json" or "--allow-non-transactional")
             {
                 continue;
             }
@@ -42,6 +42,8 @@ internal sealed record Request(string Command, string Config, string? Manifest, 
             {
                 case "--config": config = value; break;
                 case "--manifest": manifest = value; break;
+                case "--assembly": assembly = value; break;
+                case "--connection-env": env = value; break;
                 case "--source": source = value; break;
                 case "--to" when long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var version)
                                  && version > 0:
@@ -55,18 +57,19 @@ internal sealed record Request(string Command, string Config, string? Manifest, 
             }
         }
 
-        if (config is null || (flags.Contains("--create") && args[0] != "apply"))
+        if (config is null || (args[0] != "apply" && flags.Overlaps(["--create", "--allow-non-transactional"])))
         {
-            throw new InputError("需要 --config。只有 apply 可指定 --create。");
+            throw new InputError("需要 --config。只有 apply 可指定 --create 或 --allow-non-transactional。");
         }
 
-        return new Request(args[0], config, manifest, source, target, flags.Contains("--create"), timeout);
+        return new Request(args[0], config, manifest, source, target, flags.Contains("--create"), timeout, assembly, env,
+            flags.Contains("--allow-non-transactional"));
     }
 }
 
 internal sealed class InputError(string message) : Exception(message);
 internal sealed class HistoryError(string message) : Exception(message);
-internal sealed class LockError() : Exception("等待 SQLite 写锁超时。请检查其他部署或写入任务。");
+internal sealed class LockError() : Exception("等待数据库部署锁超时。请检查其他部署或写入任务。");
 internal sealed class ScriptError(string message) : Exception(message);
 
 internal static class Cli
@@ -74,15 +77,19 @@ internal static class Cli
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const string Usage = """
         zstack-db status|plan|apply --config FILE [--manifest FILE] [--source ID] [--to VERSION]
-                                    [--create] [--timeout SECONDS] [--json]
+                                    [--assembly FILE] [--connection-env NAME] [--timeout SECONDS]
+                            [--create] [--allow-non-transactional] [--json]
 
         status   核对迁移历史，列出已执行和待执行的版本。
-        plan     在内存副本试跑，目标文件不存在时从空库开始。
-        apply    在一个事务中提交当前库的待执行版本。只有 --create 允许新建文件。
+        plan     SQLite 在内存副本试跑。服务端数据库只读核对历史，列出待执行项。
+        apply    部署单个数据源。--create 只允许新建 SQLite 文件。
 
         --config     含 DbConnection 的 JSON 文件。
         --manifest   含 DatabaseDeployment 的 JSON 文件，默认与 --config 相同。
         --source     区分大小写的 ConfigId，默认为 Main。
+        --assembly   加载由你信任的实体 DLL。CodeFirst 仅创建尚不存在的表。
+        --connection-env  从指定环境变量读取所选数据源的完整连接串。
+        --allow-non-transactional  MySQL、Oracle 部署须确认 DDL 可能已提交。
         --to         运行至指定版本，默认最新版本。禁止降级。
         --timeout    写锁等待秒数，范围 1 到 3600，默认 5。
         --json       输出机器可读的 JSON。
@@ -97,11 +104,13 @@ internal static class Cli
         }
 
         var json = args.Contains("--json");
+        var nonAtomic = false;
         try
         {
             var request = Request.Parse(args);
             var deployment = Deployment.Load(request);
-            var report = Migrator.Run(deployment, request, token);
+            nonAtomic = request.Command == "apply" && !deployment.Adapter.Atomic;
+            var report = deployment.Adapter.Run(deployment, request, token);
             if (json)
             {
                 output.WriteLine(JsonSerializer.Serialize(report, Json));
@@ -125,9 +134,14 @@ internal static class Cli
                 LockError or SqliteException { SqliteErrorCode: 5 or 6 } => (4, new LockError().Message),
                 ScriptError => (5, ex.Message),
                 SqliteException e => (5, $"数据库操作失败，SQLite 错误码 {e.SqliteErrorCode}。"),
+                System.Data.Common.DbException => (5, "连接数据库或执行命令失败，请核对服务端配置与权限。"),
                 IOException or UnauthorizedAccessException => (5, "文件操作失败，请检查文件、目录及访问权限。"),
                 _ => (5, "部署失败，请检查配置和数据库状态。")
             };
+            if (nonAtomic && code is 5 or 130)
+            {
+                message += "本次操作可能已部分提交。请核对迁移历史和实际结构，勿直接重试。";
+            }
             error.WriteLine(json ? JsonSerializer.Serialize(new { code, message }, Json) : message);
             return code;
         }

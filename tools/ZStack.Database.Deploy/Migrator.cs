@@ -1,137 +1,73 @@
-using System.Security.Cryptography;
-using System.Text;
-using Microsoft.Data.Sqlite;
+using System.Data.Common;
+using System.Globalization;
+using SqlSugar;
 
 namespace ZStack.Database.Deploy;
 
+internal interface IDatabaseAdapter
+{
+    DbType Type { get; }
+    bool Atomic { get; }
+    bool CanRehearse { get; }
+    void Validate(Migration step) { }
+    DeploymentReport Run(Deployment deployment, Request request, CancellationToken token);
+}
+
+internal static class DatabaseAdapters
+{
+    public static IDatabaseAdapter Select(string? type, string connection, string directory, Request request)
+    {
+        try
+        {
+            IDatabaseAdapter adapter = type?.ToUpperInvariant() switch
+            {
+                "SQLITE" => SqliteAdapter.Create(connection, directory, request),
+                "POSTGRESQL" => new PostgresAdapter(connection),
+                "SQLSERVER" => new SqlServerAdapter(connection),
+                "MYSQL" => new MySqlAdapter(connection),
+                "ORACLE" => new OracleAdapter(connection),
+                _ => throw new InputError("DbType 仅支持 Sqlite、PostgreSQL、SqlServer、MySql 或 Oracle。")
+            };
+            if (request.Create && adapter.Type != DbType.Sqlite)
+            {
+                throw new InputError("--create 仅用于 SQLite。请先准备好服务端数据库和部署所需的权限。");
+            }
+            if (adapter.Atomic && request.AllowNonAtomic)
+            {
+                throw new InputError("--allow-non-transactional 仅适用于 MySQL 和 Oracle。");
+            }
+            if (!adapter.Atomic && request.Command == "apply" && !request.AllowNonAtomic)
+            {
+                throw new InputError("MySQL 和 Oracle 部署可能部分提交。请确认备份后显式指定 --allow-non-transactional。");
+            }
+
+            return adapter;
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or InvalidOperationException or NotSupportedException)
+        {
+            throw new InputError("所选数据源的 ConnectionString 无效。");
+        }
+    }
+}
+
+internal interface IDeploymentSession
+{
+    List<string> Check(Deployment deployment);
+    void CreateHistory();
+    (long? Changed, string AppliedUtc) Apply(string source, Migration step, CancellationToken token);
+}
+
+// 适配器负责打开数据库、获取锁及提交。历史前缀、目标版本和每个步骤的状态只在这里判断。
 internal static class Migrator
 {
-    public static DeploymentReport Run(Deployment deployment, Request request, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        if (request.Command == "apply")
-        {
-            return Apply(deployment, request, token);
-        }
-
-        // 只读打开现有文件。预览在完整的内存快照中执行，连历史表也不会写到目标库。
-        var missing = !File.Exists(deployment.Database);
-        if (request.Command == "status" && !missing)
-        {
-            using var source = Open(deployment.Database, SqliteOpenMode.ReadOnly, request.Timeout);
-            return Execute(source, deployment, request, false, token);
-        }
-
-        using var preview = Open(":memory:", SqliteOpenMode.Memory, request.Timeout);
-        if (!missing)
-        {
-            using var source = Open(deployment.Database, SqliteOpenMode.ReadOnly, request.Timeout);
-            source.BackupDatabase(preview);
-        }
-
-        return Execute(preview, deployment, request, missing, token);
-    }
-
-    private static DeploymentReport Apply(Deployment deployment, Request request, CancellationToken token)
-    {
-        var file = deployment.Database;
-        if (File.Exists(file))
-        {
-            return Update(file, deployment, request, token);
-        }
-
-        if (!request.Create)
-        {
-            throw new InputError("目标数据库不存在。请先 plan，确认后再使用 apply --create。");
-        }
-
-        // 新库尚无 SQLite 写锁可用。先按绝对路径互斥，再用同目录临时文件原子发布。
-        var key = OperatingSystem.IsWindows() ? file.ToUpperInvariant() : file;
-        var name = "ZStack.Deploy." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
-        using var mutex = new Mutex(false, name);
-        try
-        {
-            if (!mutex.WaitOne(TimeSpan.FromSeconds(request.Timeout)))
-            {
-                throw new LockError();
-            }
-        }
-        catch (AbandonedMutexException)
-        {
-            // 前一个进程退出，当前线程已经获得互斥量。重新检查目标文件。
-        }
-
-        try
-        {
-            token.ThrowIfCancellationRequested();
-            if (File.Exists(file))
-            {
-                return Update(file, deployment, request, token);
-            }
-
-            var temp = Path.Combine(Path.GetDirectoryName(file)!, $".zstack-{Guid.NewGuid():N}.tmp");
-            File.Open(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None).Dispose();
-            try
-            {
-                DeploymentReport report;
-                using (var db = Open(temp, SqliteOpenMode.ReadWrite, request.Timeout))
-                {
-                    report = Execute(db, deployment, request, true, token);
-                }
-
-                token.ThrowIfCancellationRequested();
-                File.Move(temp, file, overwrite: false);
-                return report;
-            }
-            finally
-            {
-                File.Delete(temp);
-            }
-        }
-        finally
-        {
-            mutex.ReleaseMutex();
-        }
-    }
-
-    private static DeploymentReport Update(string path, Deployment deployment, Request request, CancellationToken token)
-    {
-        using var db = Open(path, SqliteOpenMode.ReadWrite, request.Timeout);
-        return Execute(db, deployment, request, false, token);
-    }
-
-    private static SqliteConnection Open(string path, SqliteOpenMode mode, int timeout)
-    {
-        var db = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = path,
-            Mode = mode,
-            Pooling = false,
-            Cache = SqliteCacheMode.Private,
-            ForeignKeys = true,
-            DefaultTimeout = timeout
-        }.ToString());
-        try
-        {
-            db.Open();
-            return db;
-        }
-        catch
-        {
-            db.Dispose();
-            throw;
-        }
-    }
-
-    private static DeploymentReport Execute(SqliteConnection db, Deployment deployment, Request request,
+    public static DeploymentReport Execute(IDeploymentSession session, Deployment deployment, Request request,
         bool missing, CancellationToken token)
     {
-        var status = request.Command == "status";
+        var adapter = deployment.Adapter;
+        var rehearse = request.Command == "plan" && adapter.CanRehearse;
         var apply = request.Command == "apply";
-        // 写事务在读取历史前获取 SQLite 写锁。其他进程提交后，等待方重新计算待执行版本。
-        using var tx = db.BeginTransaction(deferred: status);
         token.ThrowIfCancellationRequested();
-        var history = MigrationHistory.Check(tx, deployment);
+        var history = session.Check(deployment);
         var before = history.Count == 0 ? 0 : deployment.Migrations[history.Count - 1].Version;
         var target = request.Target ?? deployment.Migrations[^1].Version;
         if (target < before)
@@ -139,9 +75,9 @@ internal static class Migrator
             throw new HistoryError("目标版本低于已部署版本。请使用新的前向迁移修正。");
         }
 
-        if (!status && history.Count == 0)
+        if ((apply || rehearse) && history.Count == 0)
         {
-            MigrationHistory.Create(tx);
+            session.CreateHistory();
         }
 
         var steps = new List<Step>();
@@ -160,21 +96,55 @@ internal static class Migrator
             {
                 state = "deferred";
             }
-            else if (!status)
+            else if (request.Command == "plan" && !rehearse)
             {
-                changed = ScriptRunner.Run(tx, migration, token);
-                var timestamp = MigrationHistory.Append(tx, deployment.Source, migration);
+                state = "listed";
+            }
+            else if (apply || rehearse)
+            {
+                var result = session.Apply(deployment.Source, migration, token);
+                changed = result.Changed;
+                var timestamp = result.AppliedUtc;
                 state = apply ? "executed" : "planned";
                 appliedUtc = apply ? timestamp : null;
             }
 
             steps.Add(new Step(migration.Version, migration.Script, migration.Shards, migration.Checksum,
-                state, appliedUtc, changed));
+                state, appliedUtc, changed, migration.Models.Select(m => m.Table).ToArray()));
         }
 
         token.ThrowIfCancellationRequested();
-        tx.Commit();
         return new DeploymentReport(request.Command, deployment.Source, apply && missing,
-            !apply && missing, before, apply ? target : before, target, steps);
+            !apply && missing, before, apply ? target : before, target, steps, adapter.Type.ToString(),
+            adapter.CanRehearse ? "snapshot" : "metadata", adapter.Atomic ? "batch" : "nonAtomic");
+    }
+
+    public static List<string> CheckPrefix(DbDataReader reader, Deployment deployment)
+    {
+        var history = new List<string>();
+        while (reader.Read())
+        {
+            if (history.Count >= deployment.Migrations.Count)
+            {
+                throw new HistoryError("清单中缺少已部署版本，请恢复完整历史。");
+            }
+
+            var migration = deployment.Migrations[history.Count];
+            if (reader.IsDBNull(4))
+            {
+                throw new HistoryError($"版本 {migration.Version} 存在未完成的部署。请核对实际结构和数据，恢复一致状态后再部署。");
+            }
+            if (reader.GetInt64(0) != migration.Version || reader.GetString(1) != deployment.Source ||
+                reader.GetString(2) != migration.Script || reader.GetString(3) != migration.Checksum ||
+                !DateTimeOffset.TryParseExact(reader.GetString(4), "O", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out _))
+            {
+                throw new HistoryError($"版本 {migration.Version} 与目标库历史不匹配。请核对数据源并恢复原清单和脚本。");
+            }
+
+            history.Add(reader.GetString(4));
+        }
+
+        return history;
     }
 }

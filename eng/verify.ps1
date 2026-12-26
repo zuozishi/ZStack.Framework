@@ -39,12 +39,13 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
             }
         }
         $tool = $name -eq 'ZStack.Database.Deploy'
-        $sql = 'ZStack.SqlSugar' -in $expected -or $name -eq 'ZStack.SqlSugar'
+        $deploy = $tool -or $name -eq 'ZStack.Database.Deploy.Tests'
+        $sql = $tool -or 'ZStack.SqlSugar' -in $expected -or $name -in 'ZStack.SqlSugar', 'DeploymentModels'
         $sqlPackages = '^(SqlSugarCoreNoDrive|SystemCommon|Azure\.Core|Azure\.Identity|Newtonsoft\.Json|SQLite|SQLitePCLRaw\.[^/]+)/'
         $extra = $dependencies.Keys | Where-Object {
             $_ -notmatch '^(Microsoft|System|xunit)\.' -and ($_ -split '/')[0] -notin $expected -and
                 !($sql -and $_ -match $sqlPackages) -and
-                !($tool -and $_ -match '^(SQLite|SQLitePCLRaw\.[^/]+)/') -and
+                !($deploy -and $_ -match '^(Npgsql|MySqlConnector|Oracle\.ManagedDataAccess\.Core)/') -and
                 !($name -eq 'ZStack.Database.Deploy.Tests' -and $_ -like 'ZStack.Database.Deploy/*')
         }
         $sqlite = @($dependencies.Keys | Where-Object { $_ -like 'Microsoft.Data.Sqlite/*' }).Count -gt 0
@@ -71,7 +72,8 @@ function Test-ZStackDeployment($packages, $build, $version, $targets) {
     try {
         if (!$archive.GetEntry('README.md')) { throw "$tool 缺少 README.md" }
         foreach ($target in $targets) {
-            foreach ($file in 'DotnetToolSettings.xml', "$tool.dll", 'Microsoft.Data.Sqlite.dll') {
+            foreach ($file in 'DotnetToolSettings.xml', "$tool.dll", 'Microsoft.Data.Sqlite.dll', 'SqlSugar.dll',
+                'Microsoft.Data.SqlClient.dll', 'Npgsql.dll', 'MySqlConnector.dll', 'Oracle.ManagedDataAccess.dll') {
                 $entry = "tools/$target/any/$file"
                 if (!$archive.GetEntry($entry)) { throw "$tool 缺少 $entry" }
             }
@@ -120,7 +122,27 @@ function Test-ZStackDeployment($packages, $build, $version, $targets) {
         $status.steps[1].shards.Count -ne 2 -or !(Test-Path -LiteralPath "$demo/sales.db")) {
         throw '租户库分表验证失败。'
     }
-    Write-Host '已验证 zstack-db 本地安装、预览、主库升级、重复执行、租户分表及历史状态。'
+    $model = Join-Path $PWD "$sample/Models/bin/Release/net10.0/DeploymentModels.dll"
+    Copy-Item -LiteralPath "$sample/codefirst.json" -Destination $demo
+    $folder = [IO.Directory]::CreateDirectory((Join-Path $demo 'categories'))
+    Get-ChildItem -LiteralPath "$sample/categories" -Filter '*.sql' -File | Copy-Item -Destination $folder.FullName
+    $entities = Join-Path $demo 'codefirst.json'
+    $source = (Get-Content -LiteralPath $entities -Raw | ConvertFrom-Json).DbConnection.ConnectionConfigs
+    if ($source.Count -ne 1 -or $source[0].DbType -ne 'Sqlite' -or
+        $source[0].ConnectionString -cne 'Data Source=codefirst.db;Mode=ReadWrite') {
+        throw 'CodeFirst 验证只允许在本次构建目录内使用 codefirst.db。'
+    }
+    $preview = Invoke-ZStackDatabase $executable $entities plan --assembly $model
+    if ($preview.steps[0].tables[0] -ne 'categories' -or (Test-Path -LiteralPath "$demo/codefirst.db")) {
+        throw 'CodeFirst 试跑结果不符。'
+    }
+    $result = Invoke-ZStackDatabase $executable $entities apply --assembly $model --create
+    $again = Invoke-ZStackDatabase $executable $entities apply --assembly $model
+    if ($result.currentVersion -ne 3 -or $result.steps[1].changedRows -ne 1 -or
+        ($again.steps.state -join ',') -ne 'applied,applied,applied') {
+        throw 'CodeFirst 建表、种子数据或重复部署验证失败。'
+    }
+    Write-Host '已验证 zstack-db 本地安装、预览、主库升级、重复执行、租户分表、CodeFirst 和 SQL 混合部署。'
 }
 
 Push-Location (Split-Path -Parent $PSScriptRoot)
@@ -144,10 +166,12 @@ try {
         throw 'SqlSugar 示例配置与 Schema 不一致。'
     }
 
-    $deployConfig = Get-Content -Raw 'samples/DatabaseDeployment/deploy.json'
-    foreach ($schema in 'sqlsugar', 'database-deployment') {
-        if (!(Test-Json -Json $deployConfig -SchemaFile "schemas/$schema.schema.json")) {
-            throw "部署示例配置与 $schema Schema 不一致。"
+    foreach ($configName in 'deploy', 'codefirst') {
+        $deployConfig = Get-Content -Raw "samples/DatabaseDeployment/$configName.json"
+        foreach ($schema in 'sqlsugar', 'database-deployment') {
+            if (!(Test-Json -Json $deployConfig -SchemaFile "schemas/$schema.schema.json")) {
+                throw "$configName 部署示例配置与 $schema Schema 不一致。"
+            }
         }
     }
 
@@ -189,6 +213,7 @@ try {
     Test-ZStackConsumer $build 'ZStack.SqlSugar' $version $targets @()
     Test-ZStackConsumer $build 'SqlSugarDemo' $version $targets @('ZStack.SqlSugar')
     Test-ZStackConsumer $build 'ZStack.SqlSugar.Tests' $version $targets @('ZStack.SqlSugar')
+    Test-ZStackConsumer $build 'DeploymentModels' $version $targets @()
     Test-ZStackConsumer $build 'ZStack.Database.Deploy' $version $targets @()
     Test-ZStackConsumer $build 'ZStack.Database.Deploy.Tests' $version $targets @('ZStack.SqlSugar')
     Test-ZStackConsumer $build 'ZStack.TemplateTests' $version $targets @()

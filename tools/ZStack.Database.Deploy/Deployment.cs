@@ -1,14 +1,12 @@
-using System.Data.Common;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Microsoft.Data.Sqlite;
 
 namespace ZStack.Database.Deploy;
 
-internal sealed record Deployment(string Source, string Database, IReadOnlyList<Migration> Migrations)
+internal sealed record Deployment(string Source, IDatabaseAdapter Adapter, IReadOnlyList<Migration> Migrations)
 {
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -24,7 +22,7 @@ internal sealed record Deployment(string Source, string Database, IReadOnlyList<
         var configPath = Path.GetFullPath(request.Config);
         var manifestPath = request.Manifest is null ? configPath : Path.GetFullPath(request.Manifest);
         var config = Read(configPath);
-        var database = SelectDatabase(config, request, Path.GetDirectoryName(configPath)!);
+        var adapter = SelectDatabase(config, request, Path.GetDirectoryName(configPath)!, out var underline);
         var manifest = manifestPath == configPath ? config : Read(manifestPath);
         var entries = manifest.DatabaseDeployment;
         if (entries is null || !entries.TryGetValue(request.Source, out var scripts) || scripts is not { Length: > 0 })
@@ -34,6 +32,7 @@ internal sealed record Deployment(string Source, string Database, IReadOnlyList<
 
         var migrations = new List<Migration>();
         var directory = Path.GetDirectoryName(manifestPath)!;
+        using var models = new ModelCatalog(request, adapter.Type, underline);
         long previous = 0;
         foreach (var entry in scripts)
         {
@@ -42,7 +41,14 @@ internal sealed record Deployment(string Source, string Database, IReadOnlyList<
                 throw new InputError("迁移 Version 必须是严格递增且不重复的正整数。");
             }
 
-            migrations.Add(Migration.Load(directory, entry.Version, entry.Script, entry.Shards));
+            var step = entry switch
+            {
+                { Script: not null, CodeFirst: null } => Migration.Load(directory, entry.Version, entry.Script, entry.Shards),
+                { Script: null, CodeFirst.Length: > 0, Shards.Length: 0 } => models.Load(entry.Version, entry.CodeFirst),
+                _ => throw new InputError($"版本 {entry.Version} 需指定 Script 或非空 CodeFirst 列表。仅 SQL 支持 Shards。")
+            };
+            adapter.Validate(step);
+            migrations.Add(step);
             previous = entry.Version;
         }
 
@@ -51,7 +57,7 @@ internal sealed record Deployment(string Source, string Database, IReadOnlyList<
             throw new InputError("--to 必须指定清单中存在的版本。");
         }
 
-        return new Deployment(request.Source, database, migrations);
+        return new Deployment(request.Source, adapter, migrations);
     }
 
     private static Document Read(string path)
@@ -65,7 +71,7 @@ internal sealed record Deployment(string Source, string Database, IReadOnlyList<
         return JsonSerializer.Deserialize<Document>(stream, Json) ?? throw new InputError("配置文件为空。");
     }
 
-    private static string SelectDatabase(Document config, Request request, string directory)
+    private static IDatabaseAdapter SelectDatabase(Document config, Request request, string directory, out bool underline)
     {
         var sources = config.DbConnection?.ConnectionConfigs;
         if (sources is not { Length: > 0 })
@@ -104,43 +110,16 @@ internal sealed record Deployment(string Source, string Database, IReadOnlyList<
             throw new InputError("找不到指定数据源。请核对 --source 和 ConfigId 的大小写。");
         }
 
-        if (!string.Equals(selected.DbType, "Sqlite", StringComparison.OrdinalIgnoreCase))
+        underline = selected.DbSettings?.EnableUnderLine ?? false;
+        var value = request.ConnectionEnv is null
+            ? selected.ConnectionString
+            : Environment.GetEnvironmentVariable(request.ConnectionEnv);
+        if (string.IsNullOrWhiteSpace(value))
         {
-            throw new InputError("当前工具只支持 DbType 为 Sqlite 的文件库。");
+            throw new InputError("所选数据源的连接串或指定的环境变量为空。");
         }
 
-        try
-        {
-            // 与运行库保持一致，避免同一连接串通过多个文件名别名指向不同目标。
-            var options = new DbConnectionStringBuilder { ConnectionString = selected.ConnectionString };
-            if (new[] { "Data Source", "DataSource", "Filename" }.Count(options.ContainsKey) != 1 ||
-                (options.TryGetValue("Mode", out var mode) &&
-                 mode.ToString()?.ToUpperInvariant() is not ("READWRITE" or "READONLY")))
-            {
-                throw new InputError("请指定唯一的 SQLite 文件，Mode 仅支持 ReadWrite 或 ReadOnly。");
-            }
-
-            var connection = new SqliteConnectionStringBuilder(selected.ConnectionString);
-            var file = connection.DataSource;
-            if (string.IsNullOrWhiteSpace(file) || file == ":memory:" ||
-                file.StartsWith("file:", StringComparison.OrdinalIgnoreCase) ||
-                !string.IsNullOrEmpty(connection.Password) ||
-                !string.IsNullOrEmpty(connection.Vfs))
-            {
-                throw new InputError("请指定普通 SQLite 文件路径。内存库、URI、密码及自定义 VFS 不受支持。");
-            }
-
-            if (connection.Mode == SqliteOpenMode.ReadOnly && request.Command == "apply")
-            {
-                throw new InputError("该数据源为只读，不能部署。");
-            }
-
-            return Path.GetFullPath(file, directory);
-        }
-        catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
-        {
-            throw new InputError("所选数据源的 ConnectionString 无效。");
-        }
+        return DatabaseAdapters.Select(selected.DbType, value, directory, request);
     }
 
     private sealed class Document
@@ -159,25 +138,33 @@ internal sealed record Deployment(string Source, string Database, IReadOnlyList<
         public string? ConfigId { get; init; }
         public string? DbType { get; init; }
         public string? ConnectionString { get; init; }
+        public Settings? DbSettings { get; init; }
+    }
+
+    private sealed class Settings
+    {
+        public bool EnableUnderLine { get; init; }
     }
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     private sealed class Entry
     {
         public required long Version { get; init; }
-        public required string Script { get; init; }
+        public string? Script { get; init; }
+        public string[]? CodeFirst { get; init; }
         public string[] Shards { get; init; } = [];
     }
 }
 
 // 清单与脚本一次性读取。校验、试跑和执行都使用同一份内容。
-internal sealed class Migration(long version, string script, string sql, string[] shards, string checksum)
+internal sealed class Migration(long version, string script, string sql, string[] shards, string checksum, EntityModel[]? models = null)
 {
     private const string Placeholder = "{{shard}}";
     public long Version => version;
     public string Script => script;
     public string[] Shards => shards;
     public string Checksum => checksum;
+    public EntityModel[] Models { get; } = models ?? [];
 
     public static Migration Load(string directory, long version, string path, string[] shards)
     {

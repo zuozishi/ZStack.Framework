@@ -15,9 +15,22 @@
         "items": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["Version", "Script"],
+          "required": ["Version"],
+          "oneOf": [
+            { "required": ["Script"] },
+            { "required": ["CodeFirst"] }
+          ],
+          "if": { "required": ["CodeFirst"] },
+          "then": { "properties": { "Shards": { "maxItems": 0 } } },
           "properties": {
             "Version": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+            "CodeFirst": {
+              "type": "array",
+              "description": "用 --assembly 指定可信程序集。按列表顺序创建带 SugarTable 的新表。",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^\\S+$" }
+            },
             "Script": {
               "type": "string",
               "description": "相对清单目录的 UTF-8 SQL 脚本路径。使用 / 分隔目录。",
@@ -25,7 +38,7 @@
             },
             "Shards": {
               "type": "array",
-              "description": "在同一事务内依次替换 SQL 中的 {{shard}}。后缀不得仅大小写不同。",
+              "description": "依次替换 SQL 中的 {{shard}}。后缀不得仅大小写不同。",
               "uniqueItems": true,
               "items": { "type": "string", "pattern": "^[A-Za-z0-9_]{1,64}$" }
             }

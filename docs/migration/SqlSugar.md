@@ -85,7 +85,7 @@ await sales.ExecuteInTransactionAsync(async (client, token) =>
 - 默认诊断只记录逻辑库名、操作类型、结果与耗时。日志类别 `ZStack.SqlSugar.Command`，追踪源 `SqlSugar`。若回调替换 AOP 或另行记录驱动异常，需重新验证脱敏。
 - [回归测试](../../tests/ZStack.SqlSugar.Tests) 覆盖首次解析、失败重试、事务、多宿主与多库隔离、缓存、实体映射、分页与诊断。应用仍需对实际驱动验证事务隔离级别、字段精度和排序规则。
 
-## 4. 部署 SQLite 结构和种子
+## 4. 部署结构和种子
 
 [`zstack-db`](../../tools/ZStack.Database.Deploy/README.md) 是独立的 .NET 工具。准备部署专用的可写连接配置，沿用应用的 `ConfigId`。脚本与 `DatabaseDeployment` 清单可以一起纳入版本控制，连接文件可单独通过 `--config` 提供。工具以连接文件目录解析相对库路径，以清单目录解析脚本。跨目录运行时建议使用绝对库路径。
 
@@ -97,6 +97,10 @@ dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config sa
 ```
 
 确认目标及备份后，使用 `apply` 部署单个库。首次创建文件另加 `--create`。使用 `status` 核对版本，按需重启应用或清除已变更数据的查询缓存。已提交脚本保持不变，新增分表、结构和种子修订都应追加新版本。工具对已提交变更不提供自动降级。
+
+也可以使用 [CodeFirst 清单](../../samples/DatabaseDeployment/codefirst.json)，通过 `--assembly` 指定可信的实体 DLL。按完整类型名列出带 `SugarTable` 的实体。版本 1 创建新表，版本 2 播种，版本 3 添加索引。已有表的变更继续追加 SQL，避免由可变实体推断删除或重命名操作。
+
+PostgreSQL、SQL Server、MySQL 和 Oracle 使用已有数据库。用 `--connection-env` 传入保存完整连接串的环境变量名称。服务端 `plan` 仅列出版本，不试跑 SQL。MySQL 和 Oracle 需显式指定 `--allow-non-transactional` 并准备部分提交的恢复方案。[各库差异](../../tools/ZStack.Database.Deploy/README.md)列出会话锁、版本记录和联调限制。
 
 ## 5. 切换与回退
 
