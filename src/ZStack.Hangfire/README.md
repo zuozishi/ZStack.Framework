@@ -80,7 +80,23 @@ public sealed class Heartbeat(ILogger<Heartbeat> logger) : IHangfireJob
 
 ## 持久化存储
 
-下列片段分别替换内存存储的注册。应用从机密配置中读取连接串，独立管理凭证、连接生存期和结构初始化权限。每个宿主只调用一次 `AddZStackHangfire`。
+每个宿主只注册一次任务存储。下列片段分别替换内存存储的注册。应用从机密配置中读取连接串，独立管理凭证、连接生存期和结构初始化权限。
+
+### SQL Server
+
+安装 `ZStack.Hangfire.SqlServer`，使用已准备好的任务表。连接串需明确指定服务器和数据库。自动建表默认关闭。
+
+```csharp
+using Microsoft.Extensions.Configuration;
+using ZStack.Hangfire.SqlServer;
+
+var connection = builder.Configuration.GetConnectionString("JobsSqlServer")
+    ?? throw new InvalidOperationException("缺少 JobsSqlServer 连接串");
+builder.Services.AddZStackHangfireSqlServer(connection, builder.Configuration.GetSection("Hangfire"),
+    options => options.SchemaName = "orders_jobs");
+```
+
+执行节点接着注册任务并启用服务器。进度条和管理站点与其他存储共用同一套 API。初始化和升级见 `ZStack.Hangfire.SqlServer` 包说明。
 
 ### Redis
 

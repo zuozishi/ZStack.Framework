@@ -43,6 +43,7 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         $hangfire = $name -eq 'ZStack.Hangfire' -or 'ZStack.Hangfire' -in $expected
         $dashboard = $name -eq 'ZStack.Hangfire.AspNetCore' -or 'ZStack.Hangfire.AspNetCore' -in $expected
         $progress = $name -eq 'ZStack.Hangfire.Console' -or 'ZStack.Hangfire.Console' -in $expected
+        $jobSqlServer = $name -eq 'ZStack.Hangfire.SqlServer' -or 'ZStack.Hangfire.SqlServer' -in $expected
         $storage = $name -eq 'ZStack.Hangfire.IntegrationTests'
         $memory = $name -in 'HangfireDemo', 'ZStack.Hangfire.Tests', 'ZStack.Hangfire.AspNetCore.Tests'
         $redis = $storage -or $name -eq 'ZStack.Ids.Redis' -or 'ZStack.Ids.Redis' -in $expected
@@ -55,6 +56,7 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
                 !($dashboard -and $_ -match '^Hangfire\.(NetCore|AspNetCore)/') -and
                 !($progress -and $_ -match '^(IdentityStream\.Hangfire\.Console|Hangfire\.Console\.Extensions)/') -and
                 !($memory -and $_ -like 'Hangfire.InMemory/*') -and
+                !($jobSqlServer -and $_ -match '^(Hangfire\.SqlServer|Azure\.Core|Azure\.Identity)/') -and
                 !($storage -and $_ -match '^(Hangfire\.PostgreSql|Hangfire\.Redis\.StackExchange|Npgsql|Dapper|Dapper\.AOT)/') -and
                 !($sql -and $_ -match $sqlPackages) -and
                 !($messaging -and $_ -match '^(EasyNetQ|RabbitMQ\.Client)/') -and
@@ -68,6 +70,10 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         }
         $hasRedis = @($dependencies.Keys | Where-Object { $_ -like 'StackExchange.Redis/*' }).Count -gt 0
         if ($hasRedis -ne $redis) { throw "$name ($target) 的 Redis 依赖与预期不符。" }
+        foreach ($provider in 'Hangfire.SqlServer', 'Microsoft.Data.SqlClient') {
+            $installed = @($dependencies.Keys | Where-Object { $_ -like "$provider/*" }).Count -gt 0
+            if (!$sql -and $installed -ne $jobSqlServer) { throw "$name ($target) 的 $provider 依赖与预期不符。" }
+        }
         foreach ($provider in 'IdentityStream.Hangfire.Console', 'Hangfire.Console.Extensions') {
             $installed = @($dependencies.Keys | Where-Object { $_ -like "$provider/*" }).Count -gt 0
             if ($installed -ne $progress) { throw "$name ($target) 的 $provider 依赖与预期不符。" }
@@ -198,7 +204,7 @@ try {
     $tests = @($projects | Where-Object { $_ -like 'tests/*.csproj' })
     if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
     $libraries = @('ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis',
-        'ZStack.Messaging.EasyNetQ', 'ZStack.Hangfire', 'ZStack.Hangfire.Console', 'ZStack.Hangfire.AspNetCore')
+        'ZStack.Messaging.EasyNetQ', 'ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console', 'ZStack.Hangfire.AspNetCore')
     $templates = @('ConsoleApp', 'WebApi')
     $props = [xml](Get-Content -Raw 'Directory.Build.props')
     $targets = $props.Project.PropertyGroup.TargetFrameworks.Split(';')
@@ -275,12 +281,13 @@ try {
     Test-ZStackConsumer $build 'ZStack.AspNetCore.Tests' $version $targets @('ZStack.Configuration', 'ZStack.AspNetCore')
     Test-ZStackConsumer $build 'ZStack.SqlSugar' $version $targets @()
     Test-ZStackConsumer $build 'ZStack.Hangfire' $version $targets @()
+    Test-ZStackConsumer $build 'ZStack.Hangfire.SqlServer' $version $targets @('ZStack.Hangfire')
     Test-ZStackConsumer $build 'ZStack.Hangfire.Console' $version $targets @('ZStack.Hangfire')
     Test-ZStackConsumer $build 'ZStack.Hangfire.AspNetCore' $version $targets @('ZStack.Hangfire')
     Test-ZStackConsumer $build 'ZStack.Hangfire.Tests' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.Console')
-    Test-ZStackConsumer $build 'ZStack.Hangfire.IntegrationTests' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.Console')
+    Test-ZStackConsumer $build 'ZStack.Hangfire.IntegrationTests' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console')
     Test-ZStackConsumer $build 'ZStack.Hangfire.AspNetCore.Tests' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.Console', 'ZStack.Hangfire.AspNetCore')
-    Test-ZStackConsumer $build 'HangfireDemo' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.Console')
+    Test-ZStackConsumer $build 'HangfireDemo' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console')
     Test-ZStackConsumer $build 'ZStack.Messaging.EasyNetQ' $version $targets @()
     Test-ZStackConsumer $build 'EventBusDemo' $version $targets @('ZStack.Messaging.EasyNetQ')
     Test-ZStackConsumer $build 'ZStack.Messaging.EasyNetQ.Tests' $version $targets @('ZStack.Messaging.EasyNetQ')
@@ -309,7 +316,7 @@ try {
         $jobDemo = Join-Path $build "published/HangfireDemo/$target"
         Invoke-ZStackDotnet publish 'samples/HangfireDemo/HangfireDemo.csproj' @consumer -f $target `
             -c Release --no-build --no-restore -o $jobDemo
-        $output = Invoke-ZStackDotnet (Join-Path $jobDemo 'HangfireDemo.dll')
+        $output = Invoke-ZStackDotnet (Join-Path $jobDemo 'HangfireDemo.dll') --JobStorage:Provider=InMemory
         if ($output -notcontains 'HangfireDemo | Heartbeat=100%') {
             throw "HangfireDemo ($target) 未从存储读到进度条的最终值。"
         }
@@ -352,10 +359,11 @@ try {
                 throw "$name ($target) 存在未执行或未通过的测试。"
             }
             if ($name -eq 'ZStack.Hangfire.IntegrationTests') {
-                foreach ($provider in 'REDIS', 'POSTGRES') {
+                foreach ($provider in 'REDIS', 'POSTGRES', 'SQLSERVER') {
                     $port = [Environment]::GetEnvironmentVariable("ZSTACK_TEST_HANGFIRE_${provider}_PORT")
-                    if (![string]::IsNullOrWhiteSpace($port) -and
-                        !($report.TestRun.Results.UnitTestResult.testName -match "StorageTests.*$provider-reopen")) {
+                    $enabled = ![string]::IsNullOrWhiteSpace($port) -or
+                        ($provider -eq 'SQLSERVER' -and ![string]::IsNullOrWhiteSpace($env:ZSTACK_TEST_HANGFIRE_SQLSERVER_LOCALDB))
+                    if ($enabled -and !($report.TestRun.Results.UnitTestResult.testName -match "StorageTests.*$provider-reopen")) {
                         throw "$name ($target) 缺少 $provider 跨宿主用例。"
                     }
                 }

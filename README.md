@@ -8,13 +8,14 @@
 | [ZStack.AspNetCore](src/ZStack.AspNetCore/README.md) | `services.AddZStackProblemDetails()` | 处理未捕获异常和 MVC 模型验证失败，保留应用返回的状态码与正文 |
 | [ZStack.SqlSugar](src/ZStack.SqlSugar/README.md) | `services.AddZStackSqlSugar(section)` | 默认库和命名库、仓储、事务、分页、实体审计和慢 SQL 诊断 |
 | [ZStack.Hangfire](src/ZStack.Hangfire/README.md) | `services.AddZStackHangfire(factory, section)` | 立即、延迟和周期任务，按需启用执行服务器 |
+| [ZStack.Hangfire.SqlServer](src/ZStack.Hangfire.SqlServer/README.md) | `services.AddZStackHangfireSqlServer(connection, section)` | SQL Server 任务存储、独立 Schema 和按需建表 |
 | [ZStack.Hangfire.Console](src/ZStack.Hangfire.Console/README.md) | `services.AddZStackHangfireConsole()` | 原生进度条、按任务作用域注入进度条工厂、在 Dashboard 查看进度 |
 | [ZStack.Hangfire.AspNetCore](src/ZStack.Hangfire.AspNetCore/README.md) | `app.MapZStackHangfireDashboard(policy)` | 按应用授权策略映射管理界面，默认只读 |
 | [ZStack.Messaging.EasyNetQ](src/ZStack.Messaging.EasyNetQ/README.md) | `services.AddZStackEasyNetQ(section)` | RabbitMQ 消息发布、显式订阅、作用域消费、重试和错误队列 |
 | [ZStack.Ids](src/ZStack.Ids/README.md) | `services.AddZStackIds(workerId: 17)` | 独立雪花 ID 生成器，节点编号由部署方独占分配 |
 | [ZStack.Ids.Redis](src/ZStack.Ids.Redis/README.md) | `services.AddZStackRedisIds(o => o.KeyPrefix = "orders:dev")` | 由宿主提供 Redis 连接，按租约分配并续期 WorkerId |
 
-发号的 Redis 适配包依赖 `ZStack.Ids`，进度条与 Dashboard 各自依赖 `ZStack.Hangfire`，其余六个包可独立使用。仅引用包不会注册服务、映射端点或加载配置。`0.0.0-local` 仅供本地验证。
+发号的 Redis 适配包依赖 `ZStack.Ids`，SQL Server 任务存储、进度条与 Dashboard 各自依赖 `ZStack.Hangfire`，其余六个包可独立使用。仅引用包不会注册服务、映射端点或加载配置。`0.0.0-local` 仅供本地验证。
 
 ## 项目模板
 
@@ -76,7 +77,7 @@ dotnet run --project samples/WebApi -f net10.0 -- --urls http://127.0.0.1:5080
 
 ## Hangfire 示例与联调
 
-[HangfireDemo](samples/HangfireDemo/Program.cs) 使用内存存储登记五分钟心跳，立即触发一次，检查任务成功并从存储读回最终进度。运行后应看到 `HangfireDemo | zstack-template-heartbeat */5 * * * * | Succeeded` 和 `HangfireDemo | Heartbeat=100%`。
+[HangfireDemo](samples/HangfireDemo/Program.cs) 默认使用内存存储登记五分钟心跳，立即触发一次，检查任务成功并从存储读回最终进度。运行后应看到 `HangfireDemo | zstack-template-heartbeat */5 * * * * | Succeeded` 和 `HangfireDemo | Heartbeat=100%`。
 
 ```powershell
 dotnet run --project samples/HangfireDemo -c Release -f net10.0
@@ -84,14 +85,25 @@ dotnet test tests/ZStack.Hangfire.Tests -c Release
 dotnet test tests/ZStack.Hangfire.AspNetCore.Tests -c Release
 ```
 
-[跨宿主测试](tests/ZStack.Hangfire.IntegrationTests/StorageTests.cs)只连接回环地址上的专用临时实例。按需设置以下环境变量，然后运行 `dotnet test tests/ZStack.Hangfire.IntegrationTests -c Release` 或 `pwsh -NoProfile -File ./eng/verify.ps1`。省略端口时仅验证输入限制。
+切换到 [SQL Server](src/ZStack.Hangfire.SqlServer/README.md) 时，通过机密配置提供 `ConnectionStrings__JobsSqlServer`，指定已创建的专用测试库。示例使用固定 Schema `zstack_heartbeat`，写入周期定义和执行历史。首次建表需要相应权限，之后可以直接复用。
+
+```powershell
+dotnet run --project samples/HangfireDemo -c Release -f net10.0 -- --JobStorage:Provider=SqlServer --JobStorage:PrepareSchemaIfNecessary=true
+dotnet run --project samples/HangfireDemo -c Release -f net11.0 -- --JobStorage:Provider=SqlServer
+```
+
+`JobStorage` 是示例选择存储的配置。业务应用在注册时调用 `AddZStackHangfireSqlServer`，默认关闭自动建表。
+
+[跨宿主测试](tests/ZStack.Hangfire.IntegrationTests/StorageTests.cs)只连接回环地址或本机专用 LocalDB 实例。按需设置以下环境变量，然后运行 `dotnet test tests/ZStack.Hangfire.IntegrationTests -c Release` 或 `pwsh -NoProfile -File ./eng/verify.ps1`。未指定实例时只执行离线检查。
 
 | 存储 | 需要提供 | 隔离与写入范围 |
 |---|---|---|
 | Redis | `ZSTACK_TEST_HANGFIRE_REDIS_PORT` | 独立无密码测试实例，DB 13，随机键前缀 |
 | PostgreSQL | `ZSTACK_TEST_HANGFIRE_POSTGRES_PORT`，另通过机密配置提供 `ZSTACK_TEST_HANGFIRE_POSTGRES_PASSWORD` | 库名和用户名都为 `zstack_test_hangfire`，用户须有创建 Schema 的权限，每次创建随机 Schema 和任务表 |
+| SQL Server | `ZSTACK_TEST_HANGFIRE_SQLSERVER_PORT`，另通过机密配置提供 `ZSTACK_TEST_HANGFIRE_SQLSERVER_PASSWORD` | 仅连接 `127.0.0.1`，库名和登录名均为 `zstack_test_hangfire` |
+| SQL Server LocalDB | `ZSTACK_TEST_HANGFIRE_SQLSERVER_LOCALDB` | Windows 集成认证，实例名以 `ZStackHangfire_` 开头，后接英文字母、数字或下划线，库名为 `zstack_test_hangfire` |
 
-测试会写入任务、执行状态和周期定义。使用可弃用的专用实例，脚本不会清空 Redis 或删除数据库。业务接入见[配置说明](src/ZStack.Hangfire/README.md)、[进度条接入](src/ZStack.Hangfire.Console/README.md)、[Dashboard 授权](src/ZStack.Hangfire.AspNetCore/README.md)和[迁移指南](docs/migration/Hangfire.md)。
+SQL Server 两种连接方式任选一种。请预先创建测试库，授予测试用户创建 Schema 和表的权限。每个用例在随机 Schema 中初始化任务表，再关闭自动建表重新连接。测试会写入任务、执行状态和周期定义。使用可弃用的专用实例，脚本不会清空 Redis 或删除数据库。业务接入见[配置说明](src/ZStack.Hangfire/README.md)、[进度条接入](src/ZStack.Hangfire.Console/README.md)、[Dashboard 授权](src/ZStack.Hangfire.AspNetCore/README.md)和[迁移指南](docs/migration/Hangfire.md)。
 
 ## EventBus 示例与联调
 

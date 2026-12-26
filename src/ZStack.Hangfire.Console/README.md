@@ -62,7 +62,7 @@ public sealed class AuditJob(IProgressBarFactory bars) : IHangfireJob
 using ZStack.Hangfire.AspNetCore;
 using ZStack.Hangfire.Console;
 
-// 已在此宿主调用 AddZStackHangfire 并注册身份认证方案。
+// 已在此宿主调用 AddZStackHangfire 或 AddZStackHangfireSqlServer，并注册身份认证方案。
 builder.Services.AddZStackHangfireConsole();
 builder.Services.AddAntiforgery();
 builder.Services.AddAuthorization(options =>

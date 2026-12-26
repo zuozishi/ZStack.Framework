@@ -6,11 +6,13 @@ using Hangfire.Console.Monitoring;
 using Hangfire.InMemory;
 using Hangfire.Server;
 using Hangfire.Storage;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ZStack.Hangfire;
 using ZStack.Hangfire.Console;
+using ZStack.Hangfire.SqlServer;
 
 const string heartbeat = "zstack-template-heartbeat";
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
@@ -18,8 +20,28 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
     Args = args,
     ContentRootPath = AppContext.BaseDirectory
 });
-builder.Services.AddZStackHangfire(_ => new InMemoryStorage(), builder.Configuration.GetSection("Hangfire"))
-    .AddZStackHangfireConsole()
+var section = builder.Configuration.GetSection("Hangfire");
+var provider = builder.Configuration["JobStorage:Provider"] ?? "InMemory";
+if (provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
+{
+    var connection = builder.Configuration.GetConnectionString("JobsSqlServer")
+        ?? throw new InvalidOperationException("请提供示例专用的 ConnectionStrings:JobsSqlServer。");
+    builder.Services.AddZStackHangfireSqlServer(connection, section, options =>
+    {
+        options.SchemaName = "zstack_heartbeat";
+        options.PrepareSchemaIfNecessary = builder.Configuration.GetValue<bool>("JobStorage:PrepareSchemaIfNecessary");
+    });
+}
+else if (provider.Equals("InMemory", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddZStackHangfire(_ => new InMemoryStorage(), section);
+}
+else
+{
+    throw new InvalidOperationException("JobStorage:Provider 仅支持 InMemory 或 SqlServer。");
+}
+
+builder.Services.AddZStackHangfireConsole()
     .AddZStackRecurringJob<Heartbeat>(heartbeat, "*/5 * * * *",
         TimeZoneInfo.FindSystemTimeZoneById("Asia/Hong_Kong"), "heartbeat")
     .AddZStackHangfireServer();
@@ -30,7 +52,7 @@ try
 {
     var manager = host.Services.GetRequiredService<IRecurringJobManagerV2>();
     using var connection = manager.Storage.GetConnection();
-    var definition = connection.GetRecurringJobs().Single();
+    var definition = connection.GetRecurringJobs().Single(job => job.Id == heartbeat);
 
     // 示例直接触发一次，并等待该 ID 进入成功状态，无需等到下一个五分钟边界。
     var id = manager.TriggerJob(heartbeat);

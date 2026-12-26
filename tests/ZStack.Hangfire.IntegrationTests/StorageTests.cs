@@ -10,11 +10,13 @@ using Hangfire.PostgreSql.Factories;
 using Hangfire.Redis.StackExchange;
 using Hangfire.Server;
 using Hangfire.Storage;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
 using StackExchange.Redis;
 using ZStack.Hangfire.Console;
+using ZStack.Hangfire.SqlServer;
 
 namespace ZStack.Hangfire.IntegrationTests;
 
@@ -23,6 +25,9 @@ public sealed class StorageTests
     private const string RedisPort = "ZSTACK_TEST_HANGFIRE_REDIS_PORT";
     private const string PostgresPort = "ZSTACK_TEST_HANGFIRE_POSTGRES_PORT";
     private const string PostgresPassword = "ZSTACK_TEST_HANGFIRE_POSTGRES_PASSWORD";
+    private const string SqlServerPort = "ZSTACK_TEST_HANGFIRE_SQLSERVER_PORT";
+    private const string SqlServerPassword = "ZSTACK_TEST_HANGFIRE_SQLSERVER_PASSWORD";
+    private const string SqlServerLocalDb = "ZSTACK_TEST_HANGFIRE_SQLSERVER_LOCALDB";
     private const string Database = "zstack_test_hangfire";
     private const string JobId = "zstack-template-heartbeat";
 
@@ -37,6 +42,11 @@ public sealed class StorageTests
         {
             cases.Add("postgres-reopen");
         }
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SqlServerPort)) ||
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SqlServerLocalDb)))
+        {
+            cases.Add("sqlserver-reopen");
+        }
         return cases;
     }
 
@@ -50,6 +60,16 @@ public sealed class StorageTests
             Assert.Throws<InvalidOperationException>(() => Port("remote:6379"));
             Assert.Throws<InvalidOperationException>(() => Port("0"));
             Assert.Throws<InvalidOperationException>(() => Postgres(5432, null, "test"));
+            Assert.Throws<InvalidOperationException>(() => SqlServer("remote:1433", "test", null));
+            Assert.Throws<InvalidOperationException>(() => SqlServer("1433", null, null));
+            Assert.Throws<InvalidOperationException>(() => SqlServer(null, null, "MSSQLLocalDB"));
+            Assert.Throws<InvalidOperationException>(() => SqlServer(null, null, @"ZStackHangfire_a\b"));
+            Assert.Throws<InvalidOperationException>(() => SqlServer("1433", "test", "ZStackHangfire_a"));
+            var tcp = SqlServer("1433", "test;Password=value", null);
+            Assert.Equal("tcp:127.0.0.1,1433", tcp.DataSource);
+            Assert.Equal(Database, tcp.InitialCatalog);
+            Assert.Equal(Database, tcp.UserID);
+            Assert.False(tcp.IntegratedSecurity);
             return;
         }
 
@@ -58,7 +78,7 @@ public sealed class StorageTests
         var token = timeout.Token;
         var prefix = "zstack_test_" + Guid.NewGuid().ToString("N");
         string now, later;
-        var publisher = CreateBuilder(scenario, prefix);
+        var publisher = CreateBuilder(scenario, prefix, prepareSchema: true);
         publisher.Services.AddZStackRecurringJob<Heartbeat>(JobId, "0 0 1 1 *", TimeZoneInfo.Utc, "jobs");
         using (var sender = publisher.Build())
         {
@@ -70,7 +90,7 @@ public sealed class StorageTests
         }
 
         // 先关闭登记端并释放连接，再由只运行服务器的另一个宿主重新加载持久化定义。
-        var consumer = CreateBuilder(scenario, prefix);
+        var consumer = CreateBuilder(scenario, prefix, prepareSchema: false);
         consumer.Services.AddSingleton<ConcurrentQueue<string>>();
         consumer.Services.AddZStackHangfireConsole().AddZStackJob<Heartbeat>().AddZStackHangfireServer();
         using var worker = consumer.Build();
@@ -107,7 +127,7 @@ public sealed class StorageTests
         }
     }
 
-    private static HostApplicationBuilder CreateBuilder(string scenario, string prefix)
+    private static HostApplicationBuilder CreateBuilder(string scenario, string prefix, bool prepareSchema)
     {
         var builder = Host.CreateEmptyApplicationBuilder(null);
         if (scenario == "redis-reopen")
@@ -118,11 +138,25 @@ public sealed class StorageTests
             builder.Services.AddZStackHangfire(sp => new RedisStorage(sp.GetRequiredService<IConnectionMultiplexer>(),
                 new RedisStorageOptions { Db = 13, Prefix = prefix + ":" }));
         }
-        else
+        else if (scenario == "postgres-reopen")
         {
             var port = Port(Environment.GetEnvironmentVariable(PostgresPort));
             builder.Services.AddZStackHangfire(_ =>
                 Postgres(port, Environment.GetEnvironmentVariable(PostgresPassword), prefix));
+        }
+        else if (scenario == "sqlserver-reopen")
+        {
+            var connection = SqlServer(Environment.GetEnvironmentVariable(SqlServerPort),
+                Environment.GetEnvironmentVariable(SqlServerPassword), Environment.GetEnvironmentVariable(SqlServerLocalDb));
+            builder.Services.AddZStackHangfireSqlServer(connection.ConnectionString, configure: options =>
+            {
+                options.SchemaName = prefix;
+                options.PrepareSchemaIfNecessary = prepareSchema;
+            });
+        }
+        else
+        {
+            throw new ArgumentOutOfRangeException(nameof(scenario));
         }
 
         builder.Services.Configure<HangfireOptions>(o =>
@@ -163,6 +197,37 @@ public sealed class StorageTests
             EnableLongPolling = false
         };
         return new PostgreSqlStorage(new NpgsqlConnectionFactory(connection.ConnectionString, options), options);
+    }
+
+    private static SqlConnectionStringBuilder SqlServer(string? port, string? password, string? instance)
+    {
+        var connection = new SqlConnectionStringBuilder
+        {
+            InitialCatalog = Database,
+            Pooling = false,
+            ConnectTimeout = 5,
+            TrustServerCertificate = true
+        };
+        if (!string.IsNullOrWhiteSpace(instance))
+        {
+            const string prefix = "ZStackHangfire_";
+            if (!string.IsNullOrWhiteSpace(port) || !instance.StartsWith(prefix, StringComparison.Ordinal) ||
+                instance.Length == prefix.Length || instance.Length > 64 ||
+                instance[prefix.Length..].Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_'))
+            {
+                throw new InvalidOperationException($"请单独指定 {SqlServerLocalDb}，使用 {prefix} 开头的专用 LocalDB 实例。");
+            }
+            connection.DataSource = $@"(localdb)\{instance}";
+            connection.IntegratedSecurity = true;
+        }
+        else
+        {
+            connection.DataSource = $"tcp:127.0.0.1,{Port(port)}";
+            connection.UserID = Database;
+            connection.Password = !string.IsNullOrWhiteSpace(password) ? password :
+                throw new InvalidOperationException($"联调需要提供 {SqlServerPassword}。");
+        }
+        return connection;
     }
 
     public sealed class Heartbeat(ConcurrentQueue<string> received, IProgressBarFactory progressBars) : IHangfireJob

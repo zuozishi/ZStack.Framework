@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/ZStack.Hangfire/ZStack.Hangfire.csproj" />
+    <ProjectReference Include="../../src/ZStack.Hangfire.SqlServer/ZStack.Hangfire.SqlServer.csproj" />
     <ProjectReference Include="../../src/ZStack.Hangfire.Console/ZStack.Hangfire.Console.csproj" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Hangfire.InMemory" />
