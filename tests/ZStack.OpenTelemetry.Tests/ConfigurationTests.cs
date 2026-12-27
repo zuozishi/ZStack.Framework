@@ -10,7 +10,7 @@ using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
 // ActivitySource、运行时探针和 Meter 由进程广播。不同用例不应并发修改监听范围。
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
+[assembly: Xunit.v3.Parallelization(Mode = Xunit.Sdk.ParallelMode.None)]
 
 namespace ZStack.OpenTelemetry.Tests;
 

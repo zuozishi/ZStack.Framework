@@ -5,18 +5,18 @@
     <ExtensionsVersion11>11.0.1</ExtensionsVersion11>
     <ExtensionsVersion Condition="'$(TargetFramework)' == 'net10.0'">$(ExtensionsVersion10)</ExtensionsVersion>
     <ExtensionsVersion Condition="'$(TargetFramework)' == 'net11.0'">$(ExtensionsVersion11)</ExtensionsVersion>
-    <SqlClientVersion>5.2.2</SqlClientVersion>
+    <SqlClientVersion>8.0.0</SqlClientVersion>
     <KdbndpVersion>9.3.8.413</KdbndpVersion>
-    <NpgsqlVersion>10.0.3</NpgsqlVersion>
-    <MySqlConnectorVersion>2.6.2</MySqlConnectorVersion>
-    <OracleVersion>23.26.400</OracleVersion>
+    <NpgsqlVersion>11.0.0</NpgsqlVersion>
+    <MySqlConnectorVersion>3.1.0</MySqlConnectorVersion>
+    <OracleVersion>23.26.401</OracleVersion>
     <OpenTelemetryVersion>1.22.0</OpenTelemetryVersion>
     <HangfireInMemoryVersion>1.0.0</HangfireInMemoryVersion>
     <SerilogHostingVersion10>10.0.0</SerilogHostingVersion10>
     <SerilogHostingVersion11>11.0.1</SerilogHostingVersion11>
-    <TestSdkVersion>18.12.1</TestSdkVersion>
-    <XunitVersion>3.2.2</XunitVersion>
-    <XunitRunnerVersion>3.1.5</XunitRunnerVersion>
+    <TestSdkVersion>18.13.0</TestSdkVersion>
+    <XunitVersion>4.0.4</XunitVersion>
+    <XunitRunnerVersion>4.0.2</XunitRunnerVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="$(ExtensionsVersion)" />
@@ -33,7 +33,7 @@
     <PackageVersion Include="Hangfire.InMemory" Version="$(HangfireInMemoryVersion)" />
     <PackageVersion Include="Serilog" Version="4.4.2" />
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.2" />
-    <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
+    <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
     <PackageVersion Include="Serilog.Extensions.Hosting" Version="$(SerilogHostingVersion10)" Condition="'$(TargetFramework)' == 'net10.0'" />
     <PackageVersion Include="Serilog.Extensions.Hosting" Version="$(SerilogHostingVersion11)" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Hangfire.SqlServer" Version="1.8.25" />
@@ -42,10 +42,11 @@
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageVersion Include="Cronos" Version="0.13.0" />
     <PackageVersion Include="EasyNetQ" Version="8.1.11" />
-    <PackageVersion Include="StackExchange.Redis" Version="2.8.31" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.6.0" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="$(ExtensionsVersion)" />
     <PackageVersion Include="SqlSugarCoreNoDrive" Version="5.1.4.222" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="$(SqlClientVersion)" />
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="$(ExtensionsVersion)" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="$(ExtensionsVersion)" />
     <PackageVersion Include="SqlSugarCore.Kdbndp" Version="$(KdbndpVersion)" />
     <PackageVersion Include="Npgsql" Version="$(NpgsqlVersion)" />

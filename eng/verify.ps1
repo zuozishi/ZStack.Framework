@@ -84,7 +84,7 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
                 !($telemetryWeb -and $_ -like 'OpenTelemetry.Instrumentation.AspNetCore/*') -and
                 !($scalar -and $_ -like 'Scalar.AspNetCore/*') -and
                 !($messaging -and $_ -match '^(EasyNetQ|RabbitMQ\.Client)/') -and
-                !($redis -and $_ -match '^(StackExchange\.Redis|Pipelines\.Sockets\.Unofficial)/') -and
+                !($redis -and $_ -match '^(StackExchange\.Redis|RESPite)/') -and
                 !($deploy -and $_ -match '^(Npgsql|SqlSugarCore\.Kdbndp|MySqlConnector|Oracle\.ManagedDataAccess\.Core)/') -and
                 !($name -eq 'ZStack.Database.Deploy.Tests' -and $_ -like 'ZStack.Database.Deploy/*')
         }

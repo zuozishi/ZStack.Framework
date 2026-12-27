@@ -8,6 +8,7 @@
     <PackageReference Include="SqlSugarCore.Kdbndp" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="MySqlConnector" />
     <PackageReference Include="Oracle.ManagedDataAccess.Core" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" />

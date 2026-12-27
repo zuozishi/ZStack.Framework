@@ -168,7 +168,7 @@ public sealed class TemplatePackages : IAsyncLifetime
         {
             Assert.Contains(packages, p => p.Name.StartsWith("StackExchange.Redis/", StringComparison.Ordinal));
             packages = packages.Where(p => !p.Name.StartsWith("StackExchange.Redis/", StringComparison.Ordinal) &&
-                !p.Name.StartsWith("Pipelines.Sockets.Unofficial/", StringComparison.Ordinal)).ToArray();
+                !p.Name.StartsWith("RESPite/", StringComparison.Ordinal)).ToArray();
         }
         var bus = libraries.Contains("ZStack.Messaging.EasyNetQ");
         var sqlSugar = libraries.Contains("ZStack.SqlSugar");
