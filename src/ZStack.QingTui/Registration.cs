@@ -50,7 +50,18 @@ public static class QingTuiServiceExtensions
         Func<IServiceProvider, HttpClient>? httpClientFactory = null)
     {
         ArgumentNullException.ThrowIfNull(section);
-        return services.AddZStackQingTui(options => section.Bind(options, b => b.ErrorOnUnknownConfiguration = true), httpClientFactory);
+        return services.AddZStackQingTui(options =>
+        {
+            try
+            {
+                section.Bind(options, b => b.ErrorOnUnknownConfiguration = true);
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                // 绑定器可能在异常链中包含配置原值或未知的键名。
+                throw new InvalidOperationException("QingTuiClient 配置绑定失败，请检查 Clients 列表、字段名和类型。");
+            }
+        }, httpClientFactory);
     }
 
     /// <summary>显式注册应用。默认禁用重定向与 Cookie。注册和解析均不发网络请求。</summary>

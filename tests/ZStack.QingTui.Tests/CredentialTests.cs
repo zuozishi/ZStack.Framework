@@ -9,6 +9,35 @@ public sealed class CredentialTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData("Clients:1")]
+    [InlineData("Clients:0:unknown-placeholder")]
+    public void BindingFailureDoesNotIncludeInputOrInnerException(string key)
+    {
+        const string value = "invalid-credential-placeholder";
+        var section = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["QingTuiClient:Clients:0:AppId"] = "offline",
+            ["QingTuiClient:Clients:0:Secret"] = "test-only",
+            ["QingTuiClient:" + key] = value
+        }).Build().GetRequiredSection("QingTuiClient");
+        var services = new ServiceCollection();
+        var error = Assert.Throws<InvalidOperationException>(() => services.AddZStackQingTui(section));
+        Assert.DoesNotContain(value, error.ToString());
+        Assert.DoesNotContain("unknown-placeholder", error.ToString());
+        Assert.Null(error.InnerException);
+        Assert.Empty(services);
+    }
+
+    [Fact]
+    public void ExplicitConfigurationKeepsTheCallersException()
+    {
+        var failure = new InvalidOperationException("callback failed");
+        var services = new ServiceCollection();
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() =>
+            services.AddZStackQingTui(_ => throw failure)));
+    }
+
     [Fact]
     public async Task ClientPoolIsPerHostAndCredentialsArePerApplication()
     {
