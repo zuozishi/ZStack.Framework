@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/zuozishi/ZStack.Framework/actions/workflows/ci.yml/badge.svg)](https://github.com/zuozishi/ZStack.Framework/actions/workflows/ci.yml)
 ![.NET](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-512BD4)
-![Version](https://img.shields.io/badge/version-11.0.0--preview.1-blue)
+[![预览版 11.0.0-preview.1](https://img.shields.io/badge/version-11.0.0--preview.1-blue)](https://github.com/zuozishi/ZStack.Framework/releases/tag/v11.0.0-preview.1)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 [快速开始](#快速开始) · [模块总览](#模块总览) · [项目模板](#项目模板) · [数据库部署](#数据库部署工具) · [示例与联调](#示例与联调) · [从旧版迁移](docs/migration/README.md)
@@ -14,8 +14,8 @@
 </div>
 
 > [!NOTE]
-> 当前 `main` 分支为新一代开发线（`11.0.0-preview.1`，仅供本地验证，尚未发布至 NuGet），提供 **35 个运行库**、**2 个项目模板**和 **1 个独立数据库部署工具**。
-> 仍在使用旧版 `Inject()`、`UseZStackInject()` 或全局 `App` 的项目，请参阅 `net10` 分支或[迁移指南](docs/migration/README.md)。
+> 首个预览版 [11.0.0-preview.1](https://github.com/zuozishi/ZStack.Framework/releases/tag/v11.0.0-preview.1) 已发布到 GitHub 和 [NuGet.org](https://www.nuget.org/packages?q=owner%3Awwb123123%20ZStack&prerel=true)，包含 **35 个运行库**、**2 个项目模板**和 **1 个数据库部署工具**。
+> 稳定版 [10.10.0](https://github.com/zuozishi/ZStack.Framework/releases/tag/10.10.0) 由 [`net10` 分支](https://github.com/zuozishi/ZStack.Framework/tree/net10) 维护。使用 `Inject()`、`UseZStackInject()` 或全局 `App` 的项目升级前请阅读[迁移指南](docs/migration/README.md)。
 
 ## 核心特性
 
@@ -28,11 +28,19 @@
 
 ## 快速开始
 
-### 环境要求
+### 从 NuGet.org 安装
 
-- .NET 11 SDK（版本范围见 [global.json](global.json)，当前为 `11.0.101`，`rollForward: latestFeature`）
-- .NET 与 ASP.NET Core **10 / 11** 运行时（用于双目标测试）
-- PowerShell 7（用于运行 `eng/` 下的验证与 API 检查脚本）
+使用 .NET 10 或 .NET 11 SDK，在已有项目目录中按需添加运行库。新建项目可直接[安装项目模板](#项目模板)。
+
+```powershell
+# 控制台或 Worker 项目
+dotnet package add ZStack.Configuration --version 11.0.0-preview.1
+
+# ASP.NET Core 项目
+dotnet package add ZStack.AspNetCore --version 11.0.0-preview.1
+```
+
+下方控制台示例还需要 `Microsoft.Extensions.Hosting`。普通控制台项目可运行 `dotnet package add Microsoft.Extensions.Hosting --version 10.0.16`，目标为 `net11.0` 时将版本改为 `11.0.1`。
 
 ### 最小代码体验
 
@@ -95,15 +103,24 @@ await app.RunAsync();
 
 ### 从仓库构建与试用
 
+构建仓库需要 .NET 11 SDK（见 [global.json](global.json)）。双目标测试需要 .NET 和 ASP.NET Core 10、11 运行时，验证脚本需要 PowerShell 7。在仓库根目录运行以下命令。
+
 ```powershell
 dotnet restore ZStack.Framework.slnx
 dotnet build ZStack.Framework.slnx -c Release --no-restore
 dotnet test ZStack.Framework.slnx -c Release --no-build
 ```
 
-当前版本尚未推送至 NuGet；如需试用项目模板或本地包，请先运行 `pwsh -NoProfile -File ./eng/verify.ps1` 生成 `artifacts/packages`，再按[模板安装与本地源指南](templates/README.md)操作。
+如需验证本地源码改动，运行 `pwsh -NoProfile -File ./eng/verify.ps1` 生成 `artifacts/packages`，再按[模板安装与本地源指南](templates/README.md)操作。
 
 ## 项目模板
+
+从 NuGet.org 安装所需的模板。模板已指定本次预览版的运行库版本。
+
+```powershell
+dotnet new install ZStack.Framework.Templates.ConsoleApp@11.0.0-preview.1
+dotnet new install ZStack.Framework.Templates.WebApi@11.0.0-preview.1
+```
 
 | 模板 | 默认生成内容 | 主要选项 |
 |---|---|---|
@@ -267,6 +284,12 @@ flowchart LR
 
 ## 数据库部署工具
 
+从 [NuGet.org](https://www.nuget.org/packages/ZStack.Database.Deploy/11.0.0-preview.1) 安装后，可在任意项目中使用 `zstack-db`。
+
+```powershell
+dotnet tool install --global ZStack.Database.Deploy --version 11.0.0-preview.1
+```
+
 [`zstack-db`](tools/ZStack.Database.Deploy/README.md) 是独立的 .NET Tool，用于在部署阶段执行版本化 SQL、CodeFirst 建表、增量加列与种子更新。支持 `Sqlite`、`PostgreSQL`、`Kdbndp`（KingbaseES 的 PG、Oracle、SQL Server 兼容模式）、`SqlServer`、`MySql` 和 `Oracle`，每次按 `ConfigId` 操作一个数据源。
 
 - `status`：核对历史记录与脚本校验值。
@@ -275,15 +298,15 @@ flowchart LR
 - MySQL 与 Oracle 无 DDL 整批事务保证，需显式传入 `--allow-non-transactional` 并准备部分提交恢复方案。
 
 ```powershell
-# 预览示例清单（仅在内存中试跑，不会创建示例库）
-dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config samples/DatabaseDeployment/deploy.json
-dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config samples/DatabaseDeployment/deploy.json --source Sales
+# 在仓库根目录预览示例清单（仅在内存中试跑，不会创建示例库）
+zstack-db plan --config samples/DatabaseDeployment/deploy.json
+zstack-db plan --config samples/DatabaseDeployment/deploy.json --source Sales
 
 # 从可信实体程序集预览 CodeFirst 建表与增量加列（AddColumns / Seed / Upsert）
 dotnet build samples/DatabaseDeployment/Models -c Release -f net10.0
 $model = 'samples/DatabaseDeployment/Models/bin/Release/net10.0/DeploymentModels.dll'
-dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config samples/DatabaseDeployment/codefirst.json --assembly $model
-dotnet run --project tools/ZStack.Database.Deploy -f net10.0 -- plan --config samples/DatabaseDeployment/incremental.json --assembly $model
+zstack-db plan --config samples/DatabaseDeployment/codefirst.json --assembly $model
+zstack-db plan --config samples/DatabaseDeployment/incremental.json --assembly $model
 ```
 
 > `CodeFirst` 仅加载 `--assembly` 显式指定的可信程序集；`AddColumns` 仅为已登记表追加普通可空列；`Seed` 默认只插入缺失行，`Upsert` 必须显式列出可更新列。其他结构变更请通过新增 SQL 版本完成。完整参数和各库差异见 [tools/ZStack.Database.Deploy/README.md](tools/ZStack.Database.Deploy/README.md)。
