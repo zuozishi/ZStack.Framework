@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "ApiResultsDemo": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:2238;http://localhost:2239"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "OpenApiDemo": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:10146;http://localhost:10147"
+    }
+  }
+}
