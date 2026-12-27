@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Reflection;
 using System.Text.Json;
+using System.Xml.Linq;
 
 namespace ZStack.TemplateTests;
 
@@ -71,55 +72,35 @@ public sealed class TemplatePackages : IAsyncLifetime
         Assert.False(Directory.Exists(output));
         await Dotnet.RunAsync(Workspace, [.. arguments]);
         Assert.True(File.Exists(Path.Combine(output, ".gitignore")));
-        var hangfire = switches.Any(option => option.StartsWith("--hangfire", StringComparison.Ordinal));
-        var serilog = switches.Contains("--serilog") || switches.Contains("--hangfire-serilog");
-        Assert.Equal(serilog, File.Exists(Path.Combine(output, "SERILOG.md")));
-        var scalar = switches.Contains("--scalar");
-        var exceptions = switches.Contains("--exceptions");
-        var unify = switches.Contains("--unify-result");
-        Assert.Equal(exceptions || unify, File.Exists(Path.Combine(output, "RESULTS.md")));
-        var openApi = scalar || switches.Contains("--openapi");
-        Assert.Equal(openApi, File.Exists(Path.Combine(output, "OPENAPI.md")));
-        var qingTui = switches.Contains("--qingtui");
-        var cache = HasOption("--cache") || HasOption("--query-cache");
-        var sqlSugar = HasOption("--query-cache") || HasOption("--sqlsugar") || HasOption("--sqlsugar-provider");
-        var eventBus = HasOption("--eventbus");
-        Assert.Equal(sqlSugar, File.Exists(Path.Combine(output, "SQLSUGAR.md")));
-        Assert.Equal(eventBus, File.Exists(Path.Combine(output, "EVENTBUS.md")));
-        Assert.Equal(cache, File.Exists(Path.Combine(output, "CACHE.md")));
-        Assert.Equal(hangfire, File.Exists(Path.Combine(output, "HANGFIRE.md")));
-        Assert.Equal(qingTui, File.Exists(Path.Combine(output, "QINGTUI.md")));
         var source = template == "zstack-console" ? output : Path.Combine(output, "src");
-        Assert.Equal(sqlSugar, File.Exists(Path.Combine(source, "OrderDatabase.cs")));
-        Assert.Equal(eventBus, File.Exists(Path.Combine(source, "OrderMessaging.cs")));
-        var program = await File.ReadAllTextAsync(Path.Combine(source, "Program.cs"), TestContext.Current.CancellationToken);
+        var project = XDocument.Load(Path.Combine(source, name + ".csproj"));
+        var references = project.Descendants("PackageReference")
+            .Where(item => ((string?)item.Attribute("Include"))?.StartsWith("ZStack.", StringComparison.Ordinal) == true)
+            .ToDictionary(item => (string)item.Attribute("Include")!, item => (string?)item.Attribute("Version"));
+        Assert.All(references.Values, version => Assert.Equal($"[{Version}]", version));
+        bool Has(string package) => references.ContainsKey("ZStack." + package);
+        void CheckFile(bool expected, string file) => Assert.Equal(expected, File.Exists(Path.Combine(output, file)));
+
+        CheckFile(Has("Logging.Serilog"), "SERILOG.md");
+        CheckFile(Has("AspNetCore.Exceptions") || Has("AspNetCore.UnifyResult"), "RESULTS.md");
+        CheckFile(Has("AspNetCore.OpenApi"), "OPENAPI.md");
+        CheckFile(Has("SqlSugar"), "SQLSUGAR.md");
+        CheckFile(Has("Messaging.EasyNetQ"), "EVENTBUS.md");
+        CheckFile(Has("Caching") || Has("Caching.Redis"), "CACHE.md");
+        CheckFile(Has("Hangfire.Console"), "HANGFIRE.md");
+        CheckFile(Has("QingTui"), "QINGTUI.md");
+        CheckFile(Has("SqlSugar"), Path.Combine(source, "OrderDatabase.cs"));
+        CheckFile(Has("Messaging.EasyNetQ"), Path.Combine(source, "OrderMessaging.cs"));
+        CheckFile(Has("Ids") || Has("SqlSugar"), Path.Combine(source, "OrderServices.cs"));
         foreach (var path in Directory.EnumerateFiles(output, "*.cs", SearchOption.AllDirectories))
         {
             Assert.DoesNotContain(File.ReadLines(path), line => line.TrimStart().StartsWith("#if", StringComparison.Ordinal)
                 || line.TrimStart().StartsWith("#endif", StringComparison.Ordinal));
         }
-        Assert.Equal(serilog ? 1 : 0, program.Split("AddZStackSerilog(").Length - 1);
-        Assert.Equal(exceptions, program.Contains("AddZStackExceptions(", StringComparison.Ordinal));
-        Assert.Equal(unify, program.Contains("AddZStackUnifyResult(", StringComparison.Ordinal));
-        Assert.Equal(openApi, program.Contains("AddZStackOpenApi(", StringComparison.Ordinal));
-        Assert.Equal(openApi, program.Contains("MapZStackOpenApi(", StringComparison.Ordinal));
-        Assert.Equal(scalar, program.Contains("MapZStackScalar(", StringComparison.Ordinal));
-        Assert.Equal(cache, program.Contains("IZStackCache", StringComparison.Ordinal));
-        Assert.Equal(sqlSugar, program.Contains("AddOrderDatabase(", StringComparison.Ordinal));
-        Assert.Equal(eventBus, program.Contains("AddOrderMessaging(", StringComparison.Ordinal));
-        Assert.Equal(qingTui, program.Contains("AddZStackQingTui", StringComparison.Ordinal));
-        var project = await File.ReadAllTextAsync(Path.Combine(source, name + ".csproj"), TestContext.Current.CancellationToken);
-        Assert.Equal(qingTui, project.Contains($"Include=\"ZStack.QingTui\" Version=\"[{Version}]\"", StringComparison.Ordinal));
         Assert.False(Directory.Exists(Path.Combine(output, ".template.config")));
         await Dotnet.RunAsync(output, "restore", "--source", _feed, "--packages", Cache,
             $"-p:RestoreFallbackFolders={_fallback}");
         return output;
-
-        bool HasOption(string option)
-        {
-            var index = Array.IndexOf(switches, option);
-            return index >= 0 && switches.ElementAtOrDefault(index + 1) is not ("none" or "false");
-        }
     }
 
     public void CheckJobReferences(string directory, string storage, bool serilog, bool dashboard,
@@ -206,6 +187,30 @@ public sealed class TemplatePackages : IAsyncLifetime
             var file = $"{library}.{Version}.nupkg";
             var installed = Path.Combine(Cache, library.ToLowerInvariant(), Version.ToLowerInvariant(), file.ToLowerInvariant());
             Assert.Equal(File.ReadAllBytes(Path.Combine(_feed, file)), File.ReadAllBytes(installed));
+        }
+    }
+
+    internal void CheckCommonOptions()
+    {
+        using var console = ZipFile.OpenRead(CheckTemplate("ConsoleApp"));
+        using var web = ZipFile.OpenRead(CheckTemplate("WebApi"));
+        Compare("template.json", "symbols");
+        Compare("dotnetcli.host.json", "symbolInfo");
+
+        void Compare(string file, string property)
+        {
+            var path = "content/.template.config/" + file;
+            using var left = console.GetEntry(path)!.Open();
+            using var right = web.GetEntry(path)!.Open();
+            using var common = JsonDocument.Parse(left);
+            using var api = JsonDocument.Parse(right);
+            foreach (var option in common.RootElement.GetProperty(property).EnumerateObject())
+            {
+                var other = api.RootElement.GetProperty(property).GetProperty(option.Name);
+                // Web 额外允许只启用 Dashboard，单独验证生成行为。
+                if (option.Name != "Hangfire")
+                    Assert.True(JsonElement.DeepEquals(option.Value, other), $"{file}: {option.Name}");
+            }
         }
     }
 

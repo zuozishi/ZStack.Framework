@@ -5,6 +5,53 @@ namespace ZStack.TemplateTests;
 
 public sealed partial class TemplateTests
 {
+    [Fact]
+    public void SharedTemplateOptionsMatch() => packages.CheckCommonOptions();
+
+    [Theory]
+    [InlineData("--hangfire", "true")]
+    [InlineData("--hangfire-dashboard", "true")]
+    public async Task EnablesMemoryJobs(string option, string value)
+    {
+        var dashboard = option == "--hangfire-dashboard";
+        var name = dashboard ? "DashboardOnly" : "ExplicitJobs";
+        var root = await packages.GenerateAsync("zstack-webapi", name, false, option, value);
+        packages.CheckJobReferences(Path.Combine(root, "src"), "memory", false, dashboard, "ZStack.AspNetCore");
+        await RunGeneratedTestsAsync(root, name, dashboard
+            ? ["HeartbeatRunsInIsolatedStorage", "OnlyJobReadersSeeRecurringJobs"]
+            : ["HeartbeatRunsInIsolatedStorage"]);
+    }
+
+    [Theory]
+    [InlineData("zstack-console", "ExplicitOff")]
+    [InlineData("zstack-webapi", "ExplicitOffApi")]
+    public async Task ExplicitlyDisabled(string template, string name)
+    {
+        var root = await packages.GenerateAsync(template, name, false,
+            "--hangfire", "false", "--serilog", "false", "--qingtui", "false");
+        var web = template == "zstack-webapi";
+        var src = web ? Path.Combine(root, "src") : root;
+        packages.CheckReferences(src, web ? "ZStack.AspNetCore" : "ZStack.Configuration");
+        foreach (var file in new[] { "HANGFIRE.md", "SERILOG.md", "QINGTUI.md" })
+            Assert.False(File.Exists(Path.Combine(root, file)));
+        Assert.False(File.Exists(Path.Combine(src, "BackgroundJobs.cs")));
+        await packages.Dotnet.RunAsync(root, "build", "-c", "Release", "--no-restore", "-warnaserror");
+        var app = Path.Combine(src, "bin", "Release", TemplatePackages.Framework, name + ".dll");
+        if (web)
+        {
+            await packages.Dotnet.WithServerAsync(app, async client =>
+            {
+                using var health = await client.GetAsync("/api/health", Token);
+                health.EnsureSuccessStatusCode();
+            });
+        }
+        else
+        {
+            var log = await packages.Dotnet.RunAsync(root, app, "--Logging:Console:FormatterName=json");
+            Assert.Equal(100, ReadBatchSize(log));
+        }
+    }
+
     [Theory]
     [InlineData("--json", "ZStack.Serialization.Json")]
     [InlineData("--options", "ZStack.Options")]
@@ -28,6 +75,8 @@ public sealed partial class TemplateTests
             await packages.Dotnet.RunAsync(root, "build", "-c", "Release", "--no-restore", "-warnaserror");
             if (option == "--snowflake")
             {
+                if (web)
+                    await RunGeneratedTestsAsync(root, name, "GeneratesPositiveId");
                 var app = Path.Combine(src, "bin", "Release", TemplatePackages.Framework, name + ".dll");
                 await packages.Dotnet.RunAsync(root, 1, app);
                 await packages.Dotnet.RunAsync(root, 1, app, "--Ids:WorkerId=1024");
@@ -47,7 +96,7 @@ public sealed partial class TemplateTests
         var yaml = Path.Combine(src, "Configuration", "defaults", "features.yaml");
         await File.WriteAllTextAsync(yaml, "Ids:\n  WorkerId: 7\n", Token);
         if (web)
-            await RunGeneratedTestsAsync(directory, name, "OrderDatabaseIsRegistered");
+            await RunGeneratedTestsAsync(directory, name, "OrderDatabaseIsRegistered", "GeneratesPositiveId", "CacheReusesGeneratedValue");
 
         var output = Path.Combine(directory, "published");
         await packages.Dotnet.RunAsync(directory, "publish", web ? "src" : ".", "-c", "Release", "--no-restore", "-o", output);
@@ -67,6 +116,8 @@ public sealed partial class TemplateTests
             Assert.True(time.GetProperty("now").GetInt64() > 0);
             using var id = await client.PostAsync("/api/examples/id", null, Token);
             Assert.True(long.Parse(await id.Content.ReadAsStringAsync(Token)) > 0);
+            var cache = await client.GetFromJsonAsync<JsonElement>("/api/examples/cache", Token);
+            Assert.False(string.IsNullOrEmpty(cache.GetProperty("generatedAt").ToString()));
             var result = await client.GetFromJsonAsync<JsonElement>("/api/examples/sqlsugar", Token);
             Assert.Equal(1, result.GetProperty("value").GetInt32());
         }, "--environment=Development");

@@ -1,8 +1,13 @@
 #if (Hangfire)
 using Hangfire;
-using Hangfire.InMemory;
 using Hangfire.Storage;
+#if (PersistentStorage)
+using Hangfire.InMemory;
 using ZStack.Hangfire;
+#endif
+#endif
+#if (CacheRedis)
+using ZStack.Caching;
 #endif
 using System.Net;
 using System.Net.Http.Json;
@@ -10,7 +15,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-#if (EnableSqlSugar || EnableEventBus)
+#if (UseInfrastructure)
 using Microsoft.Extensions.Configuration;
 #endif
 using Microsoft.Extensions.DependencyInjection;
@@ -31,45 +36,52 @@ public sealed class OrdersApiTests : IAsyncLifetime
     private readonly WebApplication _app;
     private HttpClient _client = null!;
 
-    public OrdersApiTests()
+    private static WebApplicationBuilder CreateTestBuilder(params string[] args)
     {
-#if (UseOpenApi || EnableQingTui || EnableSqlSugar || EnableEventBus)
-        var builder = OrdersApplication.CreateBuilder([
-#if (UseOpenApi || EnableSqlSugar || EnableEventBus)
-            "--environment=Development",
+        string[] startup = ["--environment=Development", .. args];
+#if (UseInfrastructure)
+        // 独立配置不读取部署凭据、队列连接和遥测导出端点。
+        var settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
+#if (EnableSnowflake)
+        settings["Ids:WorkerId"] = "7";
 #endif
 #if (EnableQingTui)
-            "--QingTuiClient:Clients:0:AppId=offline-test",
-            "--QingTuiClient:Clients:0:Secret=test-only",
+        settings["QingTuiClient:Clients:0:AppId"] = "offline-test";
+        settings["QingTuiClient:Clients:0:Secret"] = "test-only";
 #endif
-        ]);
+#if (SqlSugarServer)
+#if (SqlSugarProvider == "oracle")
+        settings["ConnectionStrings:Orders"] = "Data Source=127.0.0.1";
 #else
-        var builder = OrdersApplication.CreateBuilder([]);
+        settings["ConnectionStrings:Orders"] = "Server=127.0.0.1";
 #endif
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-#if (EnableSqlSugar)
-        // 测试不读取部署凭据。只对内存 SQLite 执行示例查询。
-        var database = new ConfigurationBuilder().AddInMemoryCollection().Build();
-#if (!SqlSugarServer)
-        database["ConnectionStrings:Orders"] = "Data Source=:memory:";
-#elif (SqlSugarProvider == "oracle")
-        database["ConnectionStrings:Orders"] = "Data Source=127.0.0.1";
-#else
-        database["ConnectionStrings:Orders"] = "Server=127.0.0.1";
-#endif
-#if (EnableQueryCache)
-        ZStack.Caching.CacheExtensions.AddZStackMemoryCache(builder.Services);
-#endif
-        builder.Services.AddOrderDatabase(database);
-#endif
-#if (EnableEventBus)
-        // 空配置保持离线，避免测试进程连接真实消息队列。
-        builder.Services.AddOrderMessaging(new ConfigurationBuilder().Build());
 #endif
 #if (Hangfire)
-        // 测试使用独立内存存储，不连接应用配置的任务库。
-        builder.Services.AddZStackHangfire(_ => new InMemoryStorage()).AddHeartbeat();
+        settings["Hangfire:Server:WorkerCount"] = "1";
 #endif
+#if (OverrideStorage)
+        var builder = OrdersApplication.CreateBuilder(startup, settings, services =>
+        {
+#if (CacheRedis)
+            services.AddZStackMemoryCache();
+#endif
+#if (PersistentStorage)
+            services.AddZStackHangfire(_ => new InMemoryStorage()).AddHeartbeat();
+#endif
+        });
+#else
+        var builder = OrdersApplication.CreateBuilder(startup, settings);
+#endif
+#else
+        var builder = OrdersApplication.CreateBuilder(startup);
+#endif
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        return builder;
+    }
+
+    public OrdersApiTests()
+    {
+        var builder = CreateTestBuilder();
         builder.Services.AddAuthentication("Test")
             .AddScheme<AuthenticationSchemeOptions, TestAuthentication>("Test", null);
         builder.Services.AddAuthorization();
@@ -83,6 +95,35 @@ public sealed class OrdersApiTests : IAsyncLifetime
         _app.MapGet("/fault", Fail);
     }
 
+#if (EnableSnowflake)
+    [Fact]
+    public async Task GeneratesPositiveId()
+    {
+        using var response = await _client.PostAsync("/api/examples/id", null, Token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(long.Parse(await response.Content.ReadAsStringAsync(Token)) > 0);
+    }
+
+#endif
+#if (CacheMemory || CacheRedis)
+    [Fact]
+    public async Task CacheReusesGeneratedValue()
+    {
+        var first = await _client.GetFromJsonAsync<JsonElement>("/api/examples/cache", Token);
+        var second = await _client.GetFromJsonAsync<JsonElement>("/api/examples/cache", Token);
+        Assert.Equal(first.GetProperty("generatedAt").ToString(), second.GetProperty("generatedAt").ToString());
+    }
+
+#endif
+#if (EnableOpenTelemetry)
+    [Fact]
+    public async Task TelemetryEndpointIsAvailable()
+    {
+        using var response = await _client.GetAsync("/api/examples/telemetry", Token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+#endif
     public async ValueTask InitializeAsync()
     {
         await _app.StartAsync(Token);
@@ -284,11 +325,7 @@ public sealed class OrdersApiTests : IAsyncLifetime
     [Fact]
     public async Task EmptyOrderStatusPreventsStartup()
     {
-        var builder = OrdersApplication.CreateBuilder(["--Orders:DefaultStatus="]);
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-#if (HangfireDashboard)
-        builder.Services.AddZStackHangfire(_ => new InMemoryStorage()).AddHeartbeat();
-#endif
+        var builder = CreateTestBuilder("--Orders:DefaultStatus=");
         await using var invalid = OrdersApplication.Build(builder);
         var error = await Assert.ThrowsAsync<OptionsValidationException>(() => invalid.StartAsync(Token));
         Assert.Contains("Orders:DefaultStatus", error.Message);

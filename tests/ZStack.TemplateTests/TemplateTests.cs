@@ -10,7 +10,7 @@ public sealed partial class TemplateTests(TemplatePackages packages) : IClassFix
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private async Task<int> RunGeneratedTestsAsync(string directory, string name, string? requiredTest = null)
+    private async Task RunGeneratedTestsAsync(string directory, string name, params string[] requiredTests)
     {
         var reports = Environment.GetEnvironmentVariable("ZSTACK_TEMPLATE_RESULTS") ?? directory;
         var report = $"Generated.{name}.{Framework}.trx";
@@ -21,12 +21,11 @@ public sealed partial class TemplateTests(TemplatePackages packages) : IClassFix
         var passed = (int)counters.Attribute("passed")!;
         Assert.True(passed > 0);
         Assert.Equal((int)counters.Attribute("total")!, passed);
-        if (requiredTest is not null)
-        {
-            Assert.Contains(results.Descendants(), item => item.Name.LocalName == "UnitTestResult" &&
-                ((string?)item.Attribute("testName"))?.EndsWith("." + requiredTest, StringComparison.Ordinal) == true);
-        }
-        return passed;
+        var executed = results.Descendants().Where(item => item.Name.LocalName == "UnitTestResult")
+            .Select(item => ((string)item.Attribute("testName")!).Split('(')[0].Split('.').Last()).ToHashSet();
+        Assert.Contains("HealthAndOrderAreAvailable", executed);
+        foreach (var required in requiredTests)
+            Assert.Contains(required, executed);
     }
 
     [Theory]
@@ -286,8 +285,9 @@ public sealed partial class TemplateTests(TemplatePackages packages) : IClassFix
         var source = Path.Combine(directory, "src");
         packages.CheckJobReferences(source, storage, serilog, dashboard,
             dashboard ? ["ZStack.AspNetCore", "ZStack.Configuration"] : ["ZStack.AspNetCore"]);
-        var passed = await RunGeneratedTestsAsync(directory, name);
-        Assert.Equal(dashboard ? 12 : 8, passed);
+        await RunGeneratedTestsAsync(directory, name, dashboard
+            ? ["HeartbeatRunsInIsolatedStorage", "OnlyJobReadersSeeRecurringJobs"]
+            : ["HeartbeatRunsInIsolatedStorage"]);
         if (storage == "memory")
         {
             var output = Path.Combine(directory, "published");
@@ -334,8 +334,8 @@ public sealed partial class TemplateTests(TemplatePackages packages) : IClassFix
         }
         var source = web ? Path.Combine(directory, "src") : directory;
         packages.CheckReferences(source, [.. expected]);
-        var program = await File.ReadAllTextAsync(Path.Combine(source, "Program.cs"), Token);
-        Assert.Equal(qingTui && backend == "redis", program.Contains("AddZStackQingTuiRedis(", StringComparison.Ordinal));
+        if (web)
+            await RunGeneratedTestsAsync(directory, name, "CacheReusesGeneratedValue", "TelemetryEndpointIsAvailable");
         var output = Path.Combine(directory, "published");
         await packages.Dotnet.RunAsync(directory, "publish", web ? "src" : ".", "-c", "Release", "--no-restore", "-o", output);
         var app = Path.Combine(output, name + ".dll");
@@ -432,8 +432,12 @@ public sealed partial class TemplateTests(TemplatePackages packages) : IClassFix
         }
         packages.CheckReferences(source, [.. libraries]);
 
-        var passed = await RunGeneratedTestsAsync(directory, name);
-        Assert.True(passed >= (configured || qingTui ? 8 : 7));
+        List<string> required = ["AuthorizationPreservesHttpSemantics", "ErrorsContainOnlyPublicDetails", "MissingOrderKeepsNotFound"];
+        if (configured)
+            required.Add("EmptyOrderStatusPreventsStartup");
+        if (qingTui)
+            required.Add("QingTuiClientResolvesOffline");
+        await RunGeneratedTestsAsync(directory, name, [.. required]);
 
         var output = Path.Combine(directory, "published");
         await packages.Dotnet.RunAsync(directory, "publish", "src", "-c", "Release", "--no-restore", "-o", output);

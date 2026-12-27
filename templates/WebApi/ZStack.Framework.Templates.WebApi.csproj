@@ -4,7 +4,7 @@
     <Description>zstack-webapi 控制器、健康检查、Problem Details 与端到端测试。可选 SqlSugar、EventBus、业务异常、统一响应、OpenAPI、Scalar、目录配置、缓存、轻推、日志、遥测和后台任务。</Description>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="../SqlSugar/OrderDatabase.cs;../EventBus/OrderMessaging.cs" Pack="true" PackagePath="content/src/" />
+    <None Include="../OrderServices.cs;../SqlSugar/OrderDatabase.cs;../EventBus/OrderMessaging.cs" Pack="true" PackagePath="content/src/" />
     <None Include="../Hangfire/BackgroundJobs.cs;../Hangfire/appsettings.json" Pack="true" PackagePath="content/src/" />
   </ItemGroup>
 </Project>

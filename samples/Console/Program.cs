@@ -10,9 +10,6 @@ using System.Text.Json;
 #endif
 #if (EnableSnowflake)
 using ZStack.Ids;
-#if (EnableSqlSugar)
-using ZStack.SqlSugar;
-#endif
 #endif
 #if (Hangfire)
 using Hangfire;
@@ -111,27 +108,12 @@ if (qingTui.Exists())
 #if (Hangfire)
 builder.Services.AddBackgroundJobs(builder.Configuration);
 #endif
-#if (EnableSnowflake)
-if (!int.TryParse(builder.Configuration["Ids:WorkerId"], out var workerId) || workerId is < 0 or > 1023)
-{
-    Console.Error.WriteLine("请设置唯一的 Ids__WorkerId（0 到 1023）。");
-    return 1;
-}
-builder.Services.AddZStackIds(workerId);
-#if (EnableSqlSugar)
-builder.Services.AddScoped<SqlSugarLongIdGenerator>(sp =>
-{
-    var generator = sp.GetRequiredService<IIdGenerator>();
-    return _ => generator.NextId();
-});
-#endif
-#endif
-#if (EnableSqlSugar)
+#if (EnableSnowflake || EnableSqlSugar)
 try
 {
-    builder.Services.AddOrderDatabase(builder.Configuration);
+    builder.Services.AddOrderServices(builder.Configuration);
 }
-catch (OrderDatabaseException error)
+catch (OrderConfigurationException error)
 {
     Console.Error.WriteLine(error.Message);
     return 1;

@@ -9,7 +9,7 @@
           PackagePath="content/Configuration/defaults/" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="../SqlSugar/OrderDatabase.cs;../EventBus/OrderMessaging.cs" Pack="true" PackagePath="content/" />
+    <None Include="../OrderServices.cs;../SqlSugar/OrderDatabase.cs;../EventBus/OrderMessaging.cs" Pack="true" PackagePath="content/" />
     <None Include="../Hangfire/BackgroundJobs.cs;../Hangfire/appsettings.json" Pack="true" PackagePath="content/" />
   </ItemGroup>
 </Project>

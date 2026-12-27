@@ -255,6 +255,14 @@
       "type": "computed",
       "value": "(HangfireStorage == \"redis\" || HangfireStorage == \"postgresql\" || HangfireStorage == \"sqlserver\")"
     },
+    "OverrideStorage": {
+      "type": "computed",
+      "value": "(CacheRedis || PersistentStorage)"
+    },
+    "UseInfrastructure": {
+      "type": "computed",
+      "value": "(CacheMemory || CacheRedis || EnableSqlSugar || EnableSnowflake || Hangfire || EnableQingTui || EnableEventBus || EnableOpenTelemetry)"
+    },
     "Hangfire": {
       "type": "computed",
       "value": "(EnableHangfire || PersistentStorage || HangfireStorage == \"memory\" || HangfireSerilog || HangfireDashboard)"
@@ -268,6 +276,12 @@
   "sources": [
     {
       "modifiers": [
+        {
+          "condition": "(!EnableSqlSugar && !EnableSnowflake)",
+          "exclude": [
+            "src/OrderServices.cs"
+          ]
+        },
         {
           "condition": "(!EnableSqlSugar)",
           "exclude": [

@@ -16,7 +16,7 @@ public static class OrderDatabaseExtensions
 #endif
         if (string.IsNullOrWhiteSpace(connection))
         {
-            throw new OrderDatabaseException("请通过机密配置提供 ConnectionStrings__Orders。");
+            throw new OrderConfigurationException("请通过机密配置提供 ConnectionStrings__Orders。");
         }
 
         // 在创建客户端之前校验驱动参数，避免释放无效客户端时再次抛出含连接信息的异常。
@@ -45,7 +45,7 @@ public static class OrderDatabaseExtensions
         }
         catch (Exception)
         {
-            throw new OrderDatabaseException("ConnectionStrings__Orders 不是有效的数据库连接串。");
+            throw new OrderConfigurationException("ConnectionStrings__Orders 不是有效的数据库连接串。");
         }
 
         services.AddZStackSqlSugar(configuration.GetSection("DbConnection"));

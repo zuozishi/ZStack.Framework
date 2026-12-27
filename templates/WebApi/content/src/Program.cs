@@ -10,9 +10,6 @@ using ZStack.AspNetCore.Json;
 #endif
 #if (EnableSnowflake)
 using ZStack.Ids;
-#if (EnableSqlSugar)
-using ZStack.SqlSugar;
-#endif
 #endif
 #if (HangfireDashboard)
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -69,81 +66,21 @@ if (Console.IsOutputRedirected)
     Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 }
 #endif
-var builder = OrdersApplication.CreateBuilder(args);
-#if (CacheRedis)
-builder.Services.AddZStackRedisCache(builder.Configuration.GetConnectionString("Cache")
-    ?? throw new InvalidOperationException("请提供 ConnectionStrings__Cache 和 Cache__Prefix。"),
-    builder.Configuration.GetSection("Cache"));
-#if (EnableQingTui)
-if (builder.Configuration.GetSection("QingTuiClient").Exists())
-{
-    var key = builder.Configuration["QingTuiCache:Key"]
-        ?? throw new InvalidOperationException("请通过 QingTuiCache__Key 提供轻推凭据加密密钥。");
-    builder.Services.AddZStackQingTuiRedis(Convert.FromBase64String(key));
-}
-#endif
-#elif (CacheMemory)
-builder.Services.AddZStackMemoryCache(builder.Configuration.GetSection("Cache"));
-#endif
-#if (EnableOpenTelemetry)
-const string sourceName = "ZStackWebApi.Example";
-builder.Services.AddZStackOpenTelemetry(builder.Configuration)
-    .AddZStackAspNetCoreInstrumentation()
-    .WithTracing(t => t.AddSource(sourceName))
-    .WithMetrics(m => m.AddMeter(sourceName));
-#endif
-#if (Hangfire)
-builder.Services.AddBackgroundJobs(builder.Configuration);
-#endif
-#if (EnableSnowflake)
-if (!int.TryParse(builder.Configuration["Ids:WorkerId"], out var workerId) || workerId is < 0 or > 1023)
-{
-    Console.Error.WriteLine("请设置唯一的 Ids__WorkerId（0 到 1023）。");
-    return 1;
-}
-builder.Services.AddZStackIds(workerId);
-#if (EnableSqlSugar)
-builder.Services.AddScoped<SqlSugarLongIdGenerator>(sp =>
-{
-    var generator = sp.GetRequiredService<IIdGenerator>();
-    return _ => generator.NextId();
-});
-#endif
-#endif
-#if (EnableSqlSugar)
+#if (EnableSqlSugar || EnableSnowflake)
+WebApplicationBuilder builder;
 try
 {
-    builder.Services.AddOrderDatabase(builder.Configuration);
+    builder = OrdersApplication.CreateBuilder(args);
 }
-catch (OrderDatabaseException error)
+catch (OrderConfigurationException error)
 {
     Console.Error.WriteLine(error.Message);
     return 1;
 }
-#endif
-#if (EnableEventBus)
-builder.Services.AddOrderMessaging(builder.Configuration);
+#else
+var builder = OrdersApplication.CreateBuilder(args);
 #endif
 var app = OrdersApplication.Build(builder);
-#if (CacheMemory || CacheRedis)
-app.MapGet("/api/examples/cache", async (IZStackCache cache, CancellationToken cancellationToken) =>
-{
-    var generatedAt = await cache.GetOrCreateAsync("example:orders:generated-at",
-        _ => Task.FromResult(DateTimeOffset.UtcNow), cancellationToken: cancellationToken);
-    return Results.Ok(new { generatedAt });
-});
-#endif
-#if (EnableOpenTelemetry)
-using var source = new ActivitySource(sourceName);
-using var meter = new Meter(sourceName);
-var calls = meter.CreateCounter<long>("example.calls");
-app.MapGet("/api/examples/telemetry", () =>
-{
-    using var activity = source.StartActivity("template.telemetry.example");
-    calls.Add(1);
-    return Results.Ok(new { traceId = Activity.Current?.TraceId.ToString() });
-});
-#endif
 await app.RunAsync();
 #if (EnableSqlSugar || EnableSnowflake)
 return 0;
@@ -151,7 +88,18 @@ return 0;
 
 public static class OrdersApplication
 {
+#if (EnableOpenTelemetry)
+    private const string SourceName = "ZStackWebApi.Example";
+
+#endif
+#if (OverrideStorage)
+    public static WebApplicationBuilder CreateBuilder(string[] args, IConfiguration? infrastructure = null,
+        Action<IServiceCollection>? configureStorage = null)
+#elif (UseInfrastructure)
+    public static WebApplicationBuilder CreateBuilder(string[] args, IConfiguration? infrastructure = null)
+#else
     public static WebApplicationBuilder CreateBuilder(string[] args)
+#endif
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -176,12 +124,58 @@ public static class OrdersApplication
             .ValidateOnStart();
 #endif
 #endif
+#if (UseInfrastructure)
+        var settings = infrastructure ?? builder.Configuration;
+#endif
 #if (EnableQingTui)
-        var qingTui = builder.Configuration.GetSection("QingTuiClient");
+        var qingTui = settings.GetSection("QingTuiClient");
         if (qingTui.Exists())
         {
             builder.Services.AddZStackQingTui(qingTui);
         }
+#endif
+#if (CacheMemory)
+        builder.Services.AddZStackMemoryCache(settings.GetSection("Cache"));
+#endif
+#if (Hangfire && !PersistentStorage)
+        builder.Services.AddBackgroundJobs(settings);
+#endif
+#if (OverrideStorage)
+        if (configureStorage is not null)
+        {
+            configureStorage(builder.Services);
+        }
+        else
+        {
+#if (CacheRedis)
+            builder.Services.AddZStackRedisCache(settings.GetConnectionString("Cache")
+                ?? throw new InvalidOperationException("请提供 ConnectionStrings__Cache 和 Cache__Prefix。"),
+                settings.GetSection("Cache"));
+#if (EnableQingTui)
+            if (qingTui.Exists())
+            {
+                var key = settings["QingTuiCache:Key"]
+                    ?? throw new InvalidOperationException("请通过 QingTuiCache__Key 提供轻推凭据加密密钥。");
+                builder.Services.AddZStackQingTuiRedis(Convert.FromBase64String(key));
+            }
+#endif
+#endif
+#if (PersistentStorage)
+            builder.Services.AddBackgroundJobs(settings);
+#endif
+        }
+#endif
+#if (EnableOpenTelemetry)
+        builder.Services.AddZStackOpenTelemetry(settings)
+            .AddZStackAspNetCoreInstrumentation()
+            .WithTracing(t => t.AddSource(SourceName))
+            .WithMetrics(m => m.AddMeter(SourceName));
+#endif
+#if (EnableSnowflake || EnableSqlSugar)
+        builder.Services.AddOrderServices(settings);
+#endif
+#if (EnableEventBus)
+        builder.Services.AddOrderMessaging(settings);
 #endif
 #if (HangfireDashboard)
         // 接入应用自己的登录流程。只读管理页要求 JobReader 角色。
@@ -237,7 +231,29 @@ public static class OrdersApplication
         app.MapZStackHangfireDashboard("Jobs.Read");
 #endif
         app.MapControllers();
-#if (EnableJson || EnableSnowflake)
+        app.MapGet("/api/health", () => TypedResults.Ok(new { status = "ok" }));
+#if (CacheMemory || CacheRedis)
+        app.MapGet("/api/examples/cache", async (IZStackCache cache, CancellationToken cancellationToken) =>
+        {
+            var generatedAt = await cache.GetOrCreateAsync("example:orders:generated-at",
+                _ => Task.FromResult(DateTimeOffset.UtcNow), cancellationToken: cancellationToken);
+            return Results.Ok(new { generatedAt });
+        });
+#endif
+#if (EnableOpenTelemetry)
+        var source = new ActivitySource(SourceName);
+        var meter = new Meter(SourceName);
+        app.Lifetime.ApplicationStopped.Register(source.Dispose);
+        app.Lifetime.ApplicationStopped.Register(meter.Dispose);
+        var calls = meter.CreateCounter<long>("example.calls");
+        app.MapGet("/api/examples/telemetry", () =>
+        {
+            using var activity = source.StartActivity("template.telemetry.example");
+            calls.Add(1);
+            return Results.Ok(new { traceId = Activity.Current?.TraceId.ToString() });
+        });
+#endif
+#if (EnableJson || EnableSnowflake || EnableSqlSugar || EnableEventBus)
         if (app.Environment.IsDevelopment())
         {
 #if (EnableJson)
@@ -246,12 +262,6 @@ public static class OrdersApplication
 #if (EnableSnowflake)
             app.MapPost("/api/examples/id", (IIdGenerator generator) => generator.NextId().ToString());
 #endif
-        }
-#endif
-        app.MapGet("/api/health", () => TypedResults.Ok(new { status = "ok" }));
-#if (EnableSqlSugar || EnableEventBus)
-        if (app.Environment.IsDevelopment())
-        {
 #if (EnableSqlSugar)
             app.MapGet("/api/examples/sqlsugar", (OrderDatabase database, CancellationToken token) =>
                 database.ReadAsync(token));

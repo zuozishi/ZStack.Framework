@@ -92,6 +92,7 @@ public sealed partial class TemplateTests
                 var failed = await packages.Dotnet.RunAsync(directory, 1, app);
                 Assert.Contains("ConnectionStrings__Orders", failed);
                 Assert.DoesNotContain("OrderDatabaseException", failed);
+                Assert.DoesNotContain("OrderConfigurationException", failed);
                 await CheckInvalidDatabaseConnectionAsync(directory, app);
             }
         }
@@ -103,6 +104,7 @@ public sealed partial class TemplateTests
         Assert.Contains("ConnectionStrings__Orders", error);
         Assert.DoesNotContain("private-value", error, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("OrderDatabaseException", error);
+        Assert.DoesNotContain("OrderConfigurationException", error);
     }
 
     private void CheckDatabaseDriver(string directory, bool web, string selected)

@@ -212,6 +212,12 @@
     {
       "modifiers": [
         {
+          "condition": "(!EnableSqlSugar && !EnableSnowflake)",
+          "exclude": [
+            "OrderServices.cs"
+          ]
+        },
+        {
           "condition": "(!EnableSqlSugar)",
           "exclude": [
             "OrderDatabase.cs",

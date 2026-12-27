@@ -1,5 +1,7 @@
 # 试用项目模板
 
+两个模板共用发号器和数据库的注册逻辑。Web 应用和自带测试都调用 `OrdersApplication.CreateBuilder` 与 `Build`。测试使用独立配置、回环端口和内存存储，不连接部署用的 Redis、任务库或消息队列。测试节点号仅在测试项目提供，启用雪花 ID 时应用仍须配置唯一的 `Ids__WorkerId`。
+
 | 命令 | 默认引用 | 生成结果 |
 |---|---|---|
 | `zstack-console` | `ZStack.Configuration`、Microsoft.Extensions.Hosting | 可直接运行的控制台项目 |
