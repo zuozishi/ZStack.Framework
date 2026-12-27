@@ -1,0 +1,65 @@
+<ItemGroup>
+    <!--#if (EnableQueryCache) -->
+    <PackageReference Include="ZStack.SqlSugar.Caching" Version="[__ZSTACK__]" />
+    <!--#endif -->
+    <!--#if (EnableSnowflake) -->
+    <PackageReference Include="ZStack.Ids" Version="[__ZSTACK__]" />
+    <!--#endif -->
+    <!--#if (EnableSqlSugar) -->
+    <PackageReference Include="ZStack.SqlSugar" Version="[__ZSTACK__]" />
+    <!--#if (!SqlSugarServer) -->
+    <!--#if (Framework == "net10.0") -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="__HOST10__" />
+    <!--#else -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="__HOST11__" />
+    <!--#endif -->
+    <!--#elseif (SqlSugarProvider == "postgresql") -->
+    <PackageReference Include="Npgsql" Version="__NPGSQL__" />
+    <!--#elseif (SqlSugarProvider == "mysql") -->
+    <PackageReference Include="MySqlConnector" Version="__MYSQL__" />
+    <!--#elseif (SqlSugarProvider == "sqlserver") -->
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="__SQLCLIENT__" />
+    <!--#elseif (SqlSugarProvider == "oracle") -->
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="__ORACLE__" />
+    <!--#if (Framework == "net10.0") -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="__HOST10__" />
+    <!--#else -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="__HOST11__" />
+    <!--#endif -->
+    <!--#elseif (SqlSugarProvider == "kingbase") -->
+    <PackageReference Include="SqlSugarCore.Kdbndp" Version="__KDBNDP__" />
+    <!--#endif -->
+    <!--#endif -->
+    <!--#if (EnableEventBus) -->
+    <PackageReference Include="ZStack.Messaging.EasyNetQ" Version="[__ZSTACK__]" />
+    <!--#endif -->
+    <!--#if (CacheMemory) -->
+    <PackageReference Include="ZStack.Caching" Version="[__ZSTACK__]" />
+    <!--#elseif (CacheRedis) -->
+    <PackageReference Include="ZStack.Caching.Redis" Version="[__ZSTACK__]" />
+    <!--#endif -->
+    <!--#if (EnableQingTui) -->
+    <PackageReference Include="ZStack.QingTui" Version="[__ZSTACK__]" />
+    <!--#if (CacheRedis) -->
+    <PackageReference Include="ZStack.QingTui.Redis" Version="[__ZSTACK__]" />
+    <!--#endif -->
+    <!--#endif -->
+    <!--#if (UseSerilog) -->
+    <PackageReference Include="ZStack.Logging.Serilog" Version="[__ZSTACK__]" />
+    <!--#endif -->
+    <!--#if (Hangfire) -->
+    <PackageReference Include="ZStack.Hangfire.Console" Version="[__ZSTACK__]" />
+    <!--#if (HangfireStorage == "redis") -->
+    <PackageReference Include="ZStack.Hangfire.Redis" Version="[__ZSTACK__]" />
+    <!--#elseif (HangfireStorage == "postgresql") -->
+    <PackageReference Include="ZStack.Hangfire.PostgreSql" Version="[__ZSTACK__]" />
+    <!--#elseif (HangfireStorage == "sqlserver") -->
+    <PackageReference Include="ZStack.Hangfire.SqlServer" Version="[__ZSTACK__]" />
+    <!--#else -->
+    <PackageReference Include="Hangfire.InMemory" Version="__MEMORY__" />
+    <!--#endif -->
+    <!--#if (HangfireSerilog) -->
+    <PackageReference Include="ZStack.Hangfire.Serilog" Version="[__ZSTACK__]" />
+    <!--#endif -->
+    <!--#endif -->
+  </ItemGroup>

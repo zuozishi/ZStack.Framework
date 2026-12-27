@@ -30,9 +30,14 @@
 
   <!-- 仅改写 obj 下的打包副本，允许从同一份源码验证不同候选版本。 -->
   <Target Name="PrepareTemplateProjects">
+    <!-- 将公共条件原样写入模板，在 dotnet new 选择功能后不再依赖仓库。 -->
+    <PropertyGroup>
+      <_SharedPackages>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)SharedPackages.xml').Trim())</_SharedPackages>
+    </PropertyGroup>
     <WriteLinesToFile
       File="$(IntermediateOutputPath)content/%(_TemplateProject.RecursiveDir)%(_TemplateProject.Filename).csproj"
       Lines="$([System.IO.File]::ReadAllText('%(_TemplateProject.FullPath)')
+                 .Replace('&lt;!--__SHARED_PACKAGES__--&gt;', '$(_SharedPackages)')
                  .Replace('__ZSTACK__', '$(PackageVersion)')
                  .Replace('__HOST10__', '$(ExtensionsVersion10)')
                  .Replace('__HOST11__', '$(ExtensionsVersion11)')
