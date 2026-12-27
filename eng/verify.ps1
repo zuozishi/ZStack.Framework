@@ -1,6 +1,7 @@
 #Requires -Version 7.0
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. "$PSScriptRoot/release-packages.ps1"
 
 function Invoke-ZStackDotnet {
     & dotnet @args
@@ -127,7 +128,7 @@ function Test-ZStackConsumer($folder, $name, $version, $targets, $expected) {
         if ($extra) { throw "$name ($target) 引入了额外依赖 $extra" }
         $frameworks = $assets.project.frameworks[$target].frameworkReferences.Keys
         if (!$jsonWeb -and !$openApi -and !$telemetryWeb -and !$dashboard -and !$qtWeb -and
-            'ZStack.AspNetCore' -notin $expected -and 'Microsoft.AspNetCore.App' -in $frameworks) {
+            $name -ne 'ZStack.AspNetCore' -and 'ZStack.AspNetCore' -notin $expected -and 'Microsoft.AspNetCore.App' -in $frameworks) {
             throw "$name ($target) 不应依赖 Web 运行时"
         }
     }
@@ -295,29 +296,14 @@ try {
     $projects = ([xml](Get-Content -Raw $solution)).SelectNodes('/Solution/Folder/Project').Path
     $tests = @($projects | Where-Object { $_ -like 'tests/*.csproj' })
     if ($tests.Count -eq 0) { throw '解决方案中没有测试项目。' }
-    $libraries = @('ZStack.DependencyInjection', 'ZStack.Caching', 'ZStack.Caching.Redis', 'ZStack.Logging.Serilog',
-        'ZStack.Extensions', 'ZStack.AspNetCore.OpenApi', 'ZStack.AspNetCore.Scalar',
-        'ZStack.Serialization.Json', 'ZStack.AspNetCore.Json', 'ZStack.SqlSugar.Caching',
-        'ZStack.Exceptions', 'ZStack.AspNetCore.Exceptions', 'ZStack.AspNetCore.UnifyResult',
-        'ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore',
-        'ZStack.Configuration', 'ZStack.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis',
-        'ZStack.Configuration.Yaml', 'ZStack.Options', 'ZStack.IO', 'ZStack.Diagnostics',
-        'ZStack.QingTui', 'ZStack.QingTui.AspNetCore', 'ZStack.QingTui.Redis',
-        'ZStack.Messaging.EasyNetQ', 'ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console',
-        'ZStack.Hangfire.Redis', 'ZStack.Hangfire.PostgreSql', 'ZStack.Hangfire.Serilog', 'ZStack.Hangfire.AspNetCore')
-    $templates = @('ConsoleApp', 'WebApi')
+    $catalog = Get-ZStackReleaseCatalog
+    $version = $catalog.Version
+    $libraries = @($catalog.Libraries | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) })
     $props = [xml](Get-Content -Raw 'Directory.Build.props')
     $targets = $props.Project.PropertyGroup.TargetFrameworks.Split(';')
-    $version = $props.Project.PropertyGroup.Version
-    if ($version -cnotmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(alpha|beta|rc|preview)\.[1-9]\d*)?$') {
-        throw "无效版本 $version"
-    }
     if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
         throw "发布标签必须和仓库版本一致，期望 v$version。"
     }
-    $declared = @($projects | Where-Object { $_ -like 'src/*.csproj' } |
-        ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) })
-    if (Compare-Object $libraries $declared) { throw '解决方案与打包库清单不一致。' }
     $run = [guid]::NewGuid().ToString('N')
     $results = Join-Path $PWD "artifacts/results/$run"
     $build = Join-Path $PWD "artifacts/consumers/$run"
@@ -328,6 +314,7 @@ try {
         [Environment]::SetEnvironmentVariable($key, $temp)
     }
     $packages = Join-Path $build 'packages'
+    & "$PSScriptRoot/test-release.ps1" -Workspace (Join-Path $build 'release-tests')
 
     $rabbit = ![string]::IsNullOrWhiteSpace($env:ZSTACK_TEST_RABBITMQ_PORT)
     $cachePort = $env:ZSTACK_TEST_CACHE_REDIS_PORT
@@ -393,17 +380,15 @@ try {
 
     Invoke-ZStackDotnet restore $solution
     Invoke-ZStackDotnet build $solution -c Release --no-restore
-    foreach ($library in $libraries) {
-        Invoke-ZStackDotnet pack "src/$library/$library.csproj" '-p:EnablePackageValidation=true' '-p:ApiCompatEnableRuleCannotChangeParameterName=true' -c Release --no-build --no-restore -o $packages
-        Test-ZStackPackageContents $packages $library $version $targets
+    foreach ($project in $catalog.Libraries) {
+        Invoke-ZStackDotnet pack $project '-p:EnablePackageValidation=true' '-p:ApiCompatEnableRuleCannotChangeParameterName=true' -c Release --no-build --no-restore -o $packages
+        Test-ZStackPackageContents $packages ([IO.Path]::GetFileNameWithoutExtension($project)) $version $targets
     }
-    foreach ($template in $templates) {
-        $project = "templates/$template/ZStack.Framework.Templates.$template.csproj"
+    foreach ($project in $catalog.Templates + $catalog.Tools) {
         Invoke-ZStackDotnet pack $project -c Release --no-build --no-restore -o $packages
     }
-
-    Invoke-ZStackDotnet pack 'tools/ZStack.Database.Deploy/ZStack.Database.Deploy.csproj' -c Release `
-        --no-build --no-restore -o $packages
+    $manifest = Join-Path $build 'SHA256SUMS'
+    Get-ZStackReleaseChecksums $packages $catalog.Files | Set-Content -LiteralPath $manifest -Encoding utf8NoBOM
     Test-ZStackDeployment $packages $build $version $targets
 
     # 复用首次还原的外部依赖。本次的 ZStack 包必须进入独立缓存，并与刚生成的文件一致。
@@ -422,96 +407,16 @@ try {
             throw "$library 的还原结果与本次打包不一致。"
         }
     }
-    Test-ZStackConsumer $build 'ZStack.Caching' $version $targets @()
-    Test-ZStackConsumer $build 'ZStack.Caching.Redis' $version $targets @('ZStack.Caching')
-    Test-ZStackConsumer $build 'CacheDemo' $version $targets @('ZStack.Caching', 'ZStack.Caching.Redis')
-    Test-ZStackConsumer $build 'ZStack.Caching.Tests' $version $targets @('ZStack.Caching', 'ZStack.Caching.Redis')
-    Test-ZStackConsumer $build 'Console' $version $targets @('ZStack.Configuration')
-    Test-ZStackConsumer $build 'WebApi' $version $targets @('ZStack.AspNetCore')
-    Test-ZStackConsumer $build 'ZStack.Extensions' $version $targets @()
-    Test-ZStackConsumer $build 'ExtensionsDemo' $version $targets @('ZStack.Extensions')
-    Test-ZStackConsumer $build 'ZStack.Extensions.Tests' $version $targets @('ZStack.Extensions')
-    Test-ZStackConsumer $build 'ZStack.Serialization.Json' $version $targets @()
-    Test-ZStackConsumer $build 'ZStack.Serialization.Json.Tests' $version $targets @('ZStack.Serialization.Json')
-    Test-ZStackConsumer $build 'ZStack.AspNetCore.Json' $version $targets @('ZStack.Serialization.Json')
-    $json = @('ZStack.Serialization.Json', 'ZStack.AspNetCore.Json', 'ZStack.AspNetCore.OpenApi')
-    Test-ZStackConsumer $build 'JsonDemo' $version $targets $json
-    Test-ZStackConsumer $build 'ZStack.AspNetCore.Json.Tests' $version $targets ($json + 'ZStack.AspNetCore' + 'ZStack.AspNetCore.UnifyResult')
-    Test-ZStackConsumer $build 'ZStack.AspNetCore.OpenApi' $version $targets @()
-    Test-ZStackConsumer $build 'ZStack.AspNetCore.Scalar' $version $targets @('ZStack.AspNetCore.OpenApi')
-    $docs = @('ZStack.AspNetCore.OpenApi', 'ZStack.AspNetCore.Scalar')
-    Test-ZStackConsumer $build 'OpenApiDemo' $version $targets $docs
-    Test-ZStackConsumer $build 'ZStack.AspNetCore.OpenApi.Tests' $version $targets $docs
-    Test-ZStackConsumer $build 'ZStack.Exceptions' $version $targets @()
-    $errors = @('ZStack.AspNetCore', 'ZStack.Exceptions')
-    Test-ZStackConsumer $build 'ZStack.AspNetCore.Exceptions' $version $targets $errors
-    $errors += 'ZStack.AspNetCore.Exceptions'
-    Test-ZStackConsumer $build 'ZStack.Exceptions.Tests' $version $targets $errors
-    Test-ZStackConsumer $build 'ZStack.AspNetCore.UnifyResult' $version $targets @('ZStack.AspNetCore')
-    Test-ZStackConsumer $build 'ZStack.AspNetCore.UnifyResult.Tests' $version $targets @(
-        'ZStack.AspNetCore', 'ZStack.AspNetCore.UnifyResult', 'ZStack.AspNetCore.OpenApi')
-    Test-ZStackConsumer $build 'ApiResultsDemo' $version $targets ($errors + $docs + 'ZStack.AspNetCore.UnifyResult')
-    Test-ZStackConsumer $build 'ZStack.Configuration.Tests' $version $targets @('ZStack.Configuration')
-    Test-ZStackConsumer $build 'ZStack.Configuration.Yaml' $version $targets @('ZStack.Configuration')
-    $directory = @('ZStack.Configuration', 'ZStack.Configuration.Yaml')
-    Test-ZStackConsumer $build 'ZStack.Configuration.Yaml.Tests' $version $targets $directory
-    foreach ($library in 'ZStack.Options', 'ZStack.IO', 'ZStack.Diagnostics') {
-        Test-ZStackConsumer $build $library $version $targets @()
-        Test-ZStackConsumer $build "$library.Tests" $version $targets @($library)
+    . "$PSScriptRoot/consumer-dependencies.ps1"
+    $dependencies = Get-ZStackConsumerDependencies
+    $consumers = @($projects | Where-Object { $_ -notin $catalog.Templates } |
+        ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) })
+    if (Compare-Object -CaseSensitive $consumers @($dependencies.Keys)) {
+        throw '解决方案与消费者依赖预期不一致。'
     }
-    Test-ZStackConsumer $build 'ReportDemo' $version $targets ($directory + 'ZStack.Options' + 'ZStack.IO' + 'ZStack.Diagnostics')
-    Test-ZStackConsumer $build 'ZStack.AspNetCore.Tests' $version $targets @('ZStack.Configuration', 'ZStack.AspNetCore')
-    Test-ZStackConsumer $build 'ZStack.Logging.Serilog' $version $targets @()
-    Test-ZStackConsumer $build 'ZStack.Logging.Serilog.Tests' $version $targets @('ZStack.Logging.Serilog')
-    Test-ZStackConsumer $build 'SerilogDemo' $version $targets @('ZStack.Logging.Serilog')
-    Test-ZStackConsumer $build 'ZStack.OpenTelemetry' $version $targets @()
-    Test-ZStackConsumer $build 'ZStack.OpenTelemetry.AspNetCore' $version $targets @('ZStack.OpenTelemetry')
-    Test-ZStackConsumer $build 'OpenTelemetryDemo' $version $targets @('ZStack.OpenTelemetry')
-    Test-ZStackConsumer $build 'ZStack.OpenTelemetry.Tests' $version $targets @(
-        'ZStack.Diagnostics', 'ZStack.QingTui', 'ZStack.QingTui.AspNetCore',
-        'ZStack.OpenTelemetry', 'ZStack.OpenTelemetry.AspNetCore', 'ZStack.SqlSugar', 'ZStack.Caching',
-        'ZStack.Messaging.EasyNetQ', 'ZStack.Hangfire')
-    Test-ZStackConsumer $build 'ZStack.SqlSugar' $version $targets @()
-    Test-ZStackConsumer $build 'ZStack.SqlSugar.Caching' $version $targets @('ZStack.SqlSugar', 'ZStack.Caching')
-    $queries = @('ZStack.SqlSugar', 'ZStack.Caching', 'ZStack.SqlSugar.Caching', 'ZStack.Caching.Redis')
-    Test-ZStackConsumer $build 'ZStack.SqlSugar.Caching.Tests' $version $targets $queries
-    Test-ZStackConsumer $build 'SqlSugarCacheDemo' $version $targets ($queries + 'ZStack.Serialization.Json')
-    Test-ZStackConsumer $build 'ZStack.Hangfire' $version $targets @()
-    Test-ZStackConsumer $build 'ZStack.Hangfire.SqlServer' $version $targets @('ZStack.Hangfire')
-    Test-ZStackConsumer $build 'ZStack.Hangfire.Console' $version $targets @('ZStack.Hangfire')
-    Test-ZStackConsumer $build 'ZStack.Hangfire.AspNetCore' $version $targets @('ZStack.Hangfire')
-    Test-ZStackConsumer $build 'ZStack.Hangfire.Tests' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.Console')
-    Test-ZStackConsumer $build 'ZStack.Hangfire.Redis' $version $targets @('ZStack.Hangfire')
-    Test-ZStackConsumer $build 'ZStack.Hangfire.PostgreSql' $version $targets @('ZStack.Hangfire')
-    Test-ZStackConsumer $build 'ZStack.Hangfire.Serilog' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.Console')
-    Test-ZStackConsumer $build 'ZStack.Hangfire.IntegrationTests' $version $targets @(
-        'ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console',
-        'ZStack.Hangfire.Redis', 'ZStack.Hangfire.PostgreSql', 'ZStack.Hangfire.Serilog', 'ZStack.Logging.Serilog')
-    Test-ZStackConsumer $build 'ZStack.Hangfire.AspNetCore.Tests' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.Console', 'ZStack.Hangfire.AspNetCore')
-    Test-ZStackConsumer $build 'HangfireDemo' $version $targets @('ZStack.Hangfire', 'ZStack.Hangfire.SqlServer', 'ZStack.Hangfire.Console')
-    Test-ZStackConsumer $build 'ZStack.Messaging.EasyNetQ' $version $targets @()
-    $qt = @('ZStack.Caching', 'ZStack.QingTui')
-    Test-ZStackConsumer $build 'ZStack.QingTui' $version $targets @('ZStack.Caching')
-    Test-ZStackConsumer $build 'ZStack.QingTui.Redis' $version $targets ($qt + 'ZStack.Caching.Redis')
-    Test-ZStackConsumer $build 'ZStack.QingTui.AspNetCore' $version $targets $qt
-    Test-ZStackConsumer $build 'ZStack.QingTui.Tests' $version $targets $qt
-    Test-ZStackConsumer $build 'ZStack.QingTui.Redis.Tests' $version $targets ($qt + 'ZStack.Caching.Redis' + 'ZStack.QingTui.Redis')
-    Test-ZStackConsumer $build 'ZStack.QingTui.AspNetCore.Tests' $version $targets ($qt + 'ZStack.QingTui.AspNetCore')
-    Test-ZStackConsumer $build 'QingTuiDemo' $version $targets $qt
-    Test-ZStackConsumer $build 'EventBusDemo' $version $targets @('ZStack.Messaging.EasyNetQ')
-    Test-ZStackConsumer $build 'ZStack.Messaging.EasyNetQ.Tests' $version $targets @('ZStack.Messaging.EasyNetQ')
-    Test-ZStackConsumer $build 'SqlSugarDemo' $version $targets @('ZStack.SqlSugar')
-    Test-ZStackConsumer $build 'ZStack.SqlSugar.Tests' $version $targets @('ZStack.SqlSugar')
-    Test-ZStackConsumer $build 'ZStack.DependencyInjection' $version $targets @()
-    Test-ZStackConsumer $build 'ZStack.DependencyInjection.Tests' $version $targets @('ZStack.DependencyInjection')
-    Test-ZStackConsumer $build 'ZStack.Ids' $version $targets @()
-    Test-ZStackConsumer $build 'ZStack.Ids.Redis' $version $targets @('ZStack.Ids')
-    Test-ZStackConsumer $build 'ZStack.Ids.Tests' $version $targets @('ZStack.Ids', 'ZStack.Ids.Redis')
-    Test-ZStackConsumer $build 'ZStack.SqlSugar.IntegrationTests' $version $targets @('ZStack.SqlSugar', 'ZStack.Ids', 'ZStack.Ids.Redis')
-    Test-ZStackConsumer $build 'DeploymentModels' $version $targets @()
-    Test-ZStackConsumer $build 'ZStack.Database.Deploy' $version $targets @()
-    Test-ZStackConsumer $build 'ZStack.Database.Deploy.Tests' $version $targets @('ZStack.SqlSugar')
-    Test-ZStackConsumer $build 'ZStack.TemplateTests' $version $targets @()
+    foreach ($name in $consumers) {
+        Test-ZStackConsumer $build $name $version $targets $dependencies[$name]
+    }
     Invoke-ZStackDotnet build $solution @consumer -c Release --no-restore
 
     foreach ($target in $targets) {
@@ -665,12 +570,22 @@ try {
             }
             if ($name -eq 'ZStack.TemplateTests') {
                 $cases = $report.TestRun.Results.UnitTestResult.testName
-                if (@($cases -match 'PublishedSqlSugarTemplateReadsFromInMemorySqlite').Count -lt 2 -or
-                    @($cases -match 'SqlSugarServerTemplatesRequireTheSelectedDriverAndAConnection').Count -lt 5 -or
-                    @($cases -match 'CombinedAdapters').Count -lt 2 -or
-                    @($cases -match 'CombinedFeatures').Count -lt 2 -or
-                    @($cases -match 'SingleFeature').Count -lt 5) {
-                    throw "$name ($target) 缺少 SqlSugar 驱动、双模板单项或组合用例。"
+                $required = @{
+                    PublishedSqlSugarTemplateReadsFromInMemorySqlite = 'web: False', 'web: True'
+                    SqlSugarServerTemplatesRequireTheSelectedDriverAndAConnection = '"postgresql"', '"mysql"', '"sqlserver"', '"oracle"', '"kingbase"'
+                    CombinedFeatures = 'web: False', 'web: True'
+                    CombinedAdapters = 'SupportSqlSugarEventBus', 'ExposeDevelopmentRoutes'
+                    SingleFeature = '"--json"', '"--options"', '"--yaml"', '"--query-cache"', '"--snowflake"'
+                    ExplicitlyDisabled = '"zstack-console"', '"zstack-webapi"'
+                    EnablesMemoryJobs = '"--hangfire"', '"--hangfire-dashboard"'
+                    SharedTemplateOptionsMatch = ''
+                }
+                foreach ($scenario in $required.Keys) {
+                    foreach ($option in $required[$scenario]) {
+                        if (!($cases -like "*.$scenario*$option*")) {
+                            throw "$name ($target) 缺少 $scenario $option 用例。"
+                        }
+                    }
                 }
                 foreach ($entry in 'EventBusConsole', 'EventBusWebApi') {
                     if (!($cases -match "$entry.*Offline") -or ($rabbit -and !($cases -match "$entry.*RabbitMqLive"))) {
@@ -734,10 +649,14 @@ try {
     [void][IO.Directory]::CreateDirectory($verified)
     $publish = Join-Path $build 'verified'
     [void][IO.Directory]::CreateDirectory($publish)
-    Get-ChildItem $packages -File -Filter '*nupkg' | Copy-Item -Destination $publish
+    Get-ChildItem $packages -File | Copy-Item -Destination $publish
+    Assert-ZStackRelease $publish $manifest "v$version"
     Get-ChildItem $publish -File | Copy-Item -Destination $verified
-    if ($env:GITHUB_OUTPUT) { Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "packages=$publish" }
-    Write-Host "已验证 $($tests.Count) 个测试项目、$($libraries.Count) 个库、$($templates.Count) 个模板和 1 个部署工具，包目录为 $verified"
+    if ($env:GITHUB_OUTPUT) {
+        Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "packages=$publish", "manifest=$manifest"
+    }
+    Write-Host "已验证 $($tests.Count) 个测试项目、$($libraries.Count) 个库、$($catalog.Templates.Count) 个模板和 $($catalog.Tools.Count) 个部署工具。"
+    Write-Host "本轮发布目录 $publish，SHA256 清单 $manifest"
 }
 finally {
     foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }

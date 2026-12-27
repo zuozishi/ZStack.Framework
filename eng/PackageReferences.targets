@@ -1,41 +1,12 @@
 <Project>
   <!-- 只有 eng/verify.ps1 的第二次构建使用此文件，不影响日常项目引用。 -->
+  <Import Project="ReleasePackages.props" />
   <ItemGroup>
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Logging.Serilog'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Caching'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Caching.Redis'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.QingTui'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.QingTui.Redis'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.QingTui.AspNetCore'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Configuration'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Exceptions'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore.Exceptions'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore.UnifyResult'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore.OpenApi'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore.Scalar'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Extensions'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.OpenTelemetry'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.OpenTelemetry.AspNetCore'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.SqlSugar'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Ids'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Ids.Redis'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Messaging.EasyNetQ'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.Redis'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.PostgreSql'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.Serilog'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.SqlServer'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.Console'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Hangfire.AspNetCore'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Serialization.Json'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.AspNetCore.Json'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.SqlSugar.Caching'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Configuration.Yaml'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Options'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.IO'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.DependencyInjection'))" />
-    <_Library Include="@(ProjectReference->WithMetadataValue('Filename', 'ZStack.Diagnostics'))" />
+    <!-- 仅将发布清单中路径完全匹配的运行库替换为包引用。 -->
+    <_Approved Include="@(ZStackLibrary->'$(MSBuildThisFileDirectory)../%(Identity)')" />
+    <_OtherProjects Include="@(ProjectReference)" />
+    <_OtherProjects Remove="@(_Approved)" MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike" />
+    <_Library Include="@(ProjectReference)" Exclude="@(_OtherProjects)" />
     <ProjectReference Remove="@(_Library)" />
     <PackageVersion Include="@(_Library->'%(Filename)')" Version="[$(Version)]" />
     <PackageReference Include="@(_Library->'%(Filename)')" />

@@ -23,6 +23,13 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: zstack-checksums
+          path: checksums
       - uses: actions/download-artifact@v4
         with:
           name: zstack-packages
@@ -30,21 +37,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 11.0.x
-      - name: 核对版本和符号包
+      - name: 核对标签、完整发布文件集合和 SHA256
         shell: pwsh
         run: |
-          $version = $env:GITHUB_REF_NAME.Substring(1)
-          $packages = @(Get-ChildItem packages -File -Filter '*.nupkg')
-          if (!$packages.Count) { throw '缺少发布包。' }
-          foreach ($package in Get-ChildItem packages -File) {
-            if ($package.Name -cnotmatch ("\." + [regex]::Escape($version) + "\.s?nupkg$")) {
-              throw "发现其他版本或非包文件 $package"
-            }
-            if ($package.Extension -eq '.nupkg' -and $package.Name -notmatch '^ZStack\.(Database\.Deploy|Framework\.Templates\.)' -and
-                !(Test-Path ([IO.Path]::ChangeExtension($package.FullName, '.snupkg')))) {
-              throw "缺少符号包 $package"
-            }
-          }
+          . ./eng/release-packages.ps1
+          Assert-ZStackRelease -Folder packages -Manifest checksums/SHA256SUMS -Tag $env:GITHUB_REF_NAME
       - name: 获取短期 NuGet 发布凭据
         id: login
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841

@@ -40,7 +40,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: zstack-packages
-          path: ${{ steps.verify.outputs.packages }}/*nupkg
+          path: ${{ steps.verify.outputs.packages }}/
+          if-no-files-found: error
+      - name: 独立保存发布文件校验清单
+        if: success() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: zstack-checksums
+          path: ${{ steps.verify.outputs.manifest }}
           if-no-files-found: error
       - name: 保存测试报告
         if: always()

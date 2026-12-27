@@ -1,0 +1,43 @@
+<Project>
+  <!-- 发布范围须显式批准，路径相对仓库根目录。运行库同时发布符号包。 -->
+  <ItemGroup>
+    <ZStackLibrary Include="src/ZStack.AspNetCore.Exceptions/ZStack.AspNetCore.Exceptions.csproj" />
+    <ZStackLibrary Include="src/ZStack.AspNetCore.Json/ZStack.AspNetCore.Json.csproj" />
+    <ZStackLibrary Include="src/ZStack.AspNetCore.OpenApi/ZStack.AspNetCore.OpenApi.csproj" />
+    <ZStackLibrary Include="src/ZStack.AspNetCore.Scalar/ZStack.AspNetCore.Scalar.csproj" />
+    <ZStackLibrary Include="src/ZStack.AspNetCore.UnifyResult/ZStack.AspNetCore.UnifyResult.csproj" />
+    <ZStackLibrary Include="src/ZStack.AspNetCore/ZStack.AspNetCore.csproj" />
+    <ZStackLibrary Include="src/ZStack.Caching.Redis/ZStack.Caching.Redis.csproj" />
+    <ZStackLibrary Include="src/ZStack.Caching/ZStack.Caching.csproj" />
+    <ZStackLibrary Include="src/ZStack.Configuration.Yaml/ZStack.Configuration.Yaml.csproj" />
+    <ZStackLibrary Include="src/ZStack.Configuration/ZStack.Configuration.csproj" />
+    <ZStackLibrary Include="src/ZStack.DependencyInjection/ZStack.DependencyInjection.csproj" />
+    <ZStackLibrary Include="src/ZStack.Diagnostics/ZStack.Diagnostics.csproj" />
+    <ZStackLibrary Include="src/ZStack.Exceptions/ZStack.Exceptions.csproj" />
+    <ZStackLibrary Include="src/ZStack.Extensions/ZStack.Extensions.csproj" />
+    <ZStackLibrary Include="src/ZStack.Hangfire.AspNetCore/ZStack.Hangfire.AspNetCore.csproj" />
+    <ZStackLibrary Include="src/ZStack.Hangfire.Console/ZStack.Hangfire.Console.csproj" />
+    <ZStackLibrary Include="src/ZStack.Hangfire.PostgreSql/ZStack.Hangfire.PostgreSql.csproj" />
+    <ZStackLibrary Include="src/ZStack.Hangfire.Redis/ZStack.Hangfire.Redis.csproj" />
+    <ZStackLibrary Include="src/ZStack.Hangfire.Serilog/ZStack.Hangfire.Serilog.csproj" />
+    <ZStackLibrary Include="src/ZStack.Hangfire.SqlServer/ZStack.Hangfire.SqlServer.csproj" />
+    <ZStackLibrary Include="src/ZStack.Hangfire/ZStack.Hangfire.csproj" />
+    <ZStackLibrary Include="src/ZStack.IO/ZStack.IO.csproj" />
+    <ZStackLibrary Include="src/ZStack.Ids.Redis/ZStack.Ids.Redis.csproj" />
+    <ZStackLibrary Include="src/ZStack.Ids/ZStack.Ids.csproj" />
+    <ZStackLibrary Include="src/ZStack.Logging.Serilog/ZStack.Logging.Serilog.csproj" />
+    <ZStackLibrary Include="src/ZStack.Messaging.EasyNetQ/ZStack.Messaging.EasyNetQ.csproj" />
+    <ZStackLibrary Include="src/ZStack.OpenTelemetry.AspNetCore/ZStack.OpenTelemetry.AspNetCore.csproj" />
+    <ZStackLibrary Include="src/ZStack.OpenTelemetry/ZStack.OpenTelemetry.csproj" />
+    <ZStackLibrary Include="src/ZStack.Options/ZStack.Options.csproj" />
+    <ZStackLibrary Include="src/ZStack.QingTui.AspNetCore/ZStack.QingTui.AspNetCore.csproj" />
+    <ZStackLibrary Include="src/ZStack.QingTui.Redis/ZStack.QingTui.Redis.csproj" />
+    <ZStackLibrary Include="src/ZStack.QingTui/ZStack.QingTui.csproj" />
+    <ZStackLibrary Include="src/ZStack.Serialization.Json/ZStack.Serialization.Json.csproj" />
+    <ZStackLibrary Include="src/ZStack.SqlSugar.Caching/ZStack.SqlSugar.Caching.csproj" />
+    <ZStackLibrary Include="src/ZStack.SqlSugar/ZStack.SqlSugar.csproj" />
+    <ZStackTemplate Include="templates/ConsoleApp/ZStack.Framework.Templates.ConsoleApp.csproj" />
+    <ZStackTemplate Include="templates/WebApi/ZStack.Framework.Templates.WebApi.csproj" />
+    <ZStackTool Include="tools/ZStack.Database.Deploy/ZStack.Database.Deploy.csproj" />
+  </ItemGroup>
+</Project>
