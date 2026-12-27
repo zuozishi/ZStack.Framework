@@ -13,34 +13,31 @@ internal sealed class OpenApiEndpoints(OpenApiSettings settings)
 {
     internal const string DocumentEndpoint = "ZStack.AspNetCore.OpenApi.Document";
 
-    private bool _documentMapped;
-    private bool _scalarMapped;
+    private readonly HashSet<string> _mapped = new(StringComparer.Ordinal);
+    internal OpenApiSettings Settings => settings;
+    internal bool DocumentMapped => _mapped.Contains(nameof(OpenApiExtensions.MapZStackOpenApi));
 
-    internal static IEndpointConventionBuilder Map(IEndpointRouteBuilder endpoints, bool scalar,
-        Func<OpenApiSettings, IEndpointConventionBuilder> create)
+    internal static OpenApiEndpoints For(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        var registration = endpoints.ServiceProvider.GetService<OpenApiEndpoints>() ??
+        return endpoints.ServiceProvider.GetService<OpenApiEndpoints>() ??
             throw new InvalidOperationException("映射 API 文档前请先调用 AddZStackOpenApi。");
-        return registration.MapCore(endpoints, scalar, create);
     }
 
-    private IEndpointConventionBuilder MapCore(IEndpointRouteBuilder endpoints, bool scalar,
-        Func<OpenApiSettings, IEndpointConventionBuilder> create)
+    internal IEndpointConventionBuilder Map(IEndpointRouteBuilder endpoints, string mapping,
+        Func<IEndpointConventionBuilder> create)
     {
         var services = endpoints.ServiceProvider;
         var environment = services.GetRequiredService<IHostEnvironment>();
-        if (!settings.Enable || (scalar && !settings.EnableScalar) ||
+        if (!settings.Enable ||
             !(settings.Environments?.Any(environment.IsEnvironment) ?? environment.IsDevelopment()))
         {
             return endpoints.MapGroup("");
         }
 
-        if (scalar ? _scalarMapped : _documentMapped)
+        if (_mapped.Contains(mapping))
         {
-            throw new InvalidOperationException(scalar
-                ? "同一宿主只能调用一次 MapZStackScalar。"
-                : "同一宿主只能调用一次 MapZStackOpenApi。");
+            throw new InvalidOperationException($"同一宿主只能调用一次 {mapping}。");
         }
         if (settings.AuthorizationPolicy is { } name)
         {
@@ -58,27 +55,16 @@ internal sealed class OpenApiEndpoints(OpenApiSettings settings)
             }
         }
 
-        var builder = create(settings);
-        if (scalar)
-        {
-            _scalarMapped = true;
-        }
-        else
-        {
-            _documentMapped = true;
-        }
+        var builder = create();
+        _mapped.Add(mapping);
 
         if (settings.AuthorizationPolicy is not null)
         {
             builder.RequireAuthorization(settings.AuthorizationPolicy);
         }
-        // Scalar 对内置资源设置了允许匿名。统一移除，确保宿主的具名策略和回退策略同样适用于资源。
+        // 文档和资源都必须遵循宿主的具名策略和回退策略。
         builder.Finally(endpoint =>
         {
-            if (scalar && !_documentMapped)
-            {
-                throw new InvalidOperationException("Scalar 需要通过 MapZStackOpenApi 映射文档。");
-            }
             for (var i = endpoint.Metadata.Count - 1; i >= 0; i--)
             {
                 if (endpoint.Metadata[i] is IAllowAnonymous)

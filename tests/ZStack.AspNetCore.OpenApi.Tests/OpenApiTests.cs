@@ -222,8 +222,10 @@ public sealed class OpenApiTests
     {
         await using var first = Build("""{"Groups":{"orders":"订单"}}""");
         await using var second = Build("""{"Groups":{"default":"健康"},"Environments":["staging"]}""", "Staging");
+        first.MapZStackScalar();
         first.MapZStackOpenApi();
         second.MapZStackOpenApi();
+        second.MapZStackScalar();
         await first.StartAsync(Token);
         await second.StartAsync(Token);
         using var client = Connect(first);
@@ -234,6 +236,9 @@ public sealed class OpenApiTests
         Assert.Equal("健康", secondDoc.GetProperty("info").GetProperty("title").GetString());
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/openapi/orders.json", Token)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync("/openapi/orders.json", Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/scalar/orders", Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync("/scalar/orders", Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await other.GetAsync("/scalar/", Token)).StatusCode);
     }
 
     [Theory]

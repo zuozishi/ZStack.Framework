@@ -42,7 +42,10 @@ public static class OpenApiExtensions
     }
 
     /// <summary>在允许的环境中映射分组 JSON 文档。默认仅在 Development 映射 /openapi/{documentName}.json。</summary>
-    public static IEndpointConventionBuilder MapZStackOpenApi(this IEndpointRouteBuilder endpoints) =>
-        OpenApiEndpoints.Map(endpoints, scalar: false, settings =>
-            endpoints.MapOpenApi(settings.DocumentPattern).WithName(OpenApiEndpoints.DocumentEndpoint));
+    public static IEndpointConventionBuilder MapZStackOpenApi(this IEndpointRouteBuilder endpoints)
+    {
+        var registration = OpenApiEndpoints.For(endpoints);
+        return registration.Map(endpoints, nameof(MapZStackOpenApi), () =>
+            endpoints.MapOpenApi(registration.Settings.DocumentPattern).WithName(OpenApiEndpoints.DocumentEndpoint));
+    }
 }

@@ -11,8 +11,28 @@ namespace ZStack.AspNetCore.Scalar;
 public static class ScalarExtensions
 {
     /// <summary>在允许的环境中映射 Scalar 界面、跳转和资源。文档 JSON 由 MapZStackOpenApi 单独映射。</summary>
-    public static IEndpointConventionBuilder MapZStackScalar(this IEndpointRouteBuilder endpoints) =>
-        OpenApiEndpoints.Map(endpoints, scalar: true, settings => MapReference(endpoints, settings));
+    public static IEndpointConventionBuilder MapZStackScalar(this IEndpointRouteBuilder endpoints)
+    {
+        var registration = OpenApiEndpoints.For(endpoints);
+        if (!registration.Settings.EnableScalar)
+        {
+            return endpoints.MapGroup("");
+        }
+
+        return registration.Map(endpoints, nameof(MapZStackScalar), () =>
+        {
+            var builder = MapReference(endpoints, registration.Settings);
+            // 允许先映射界面，构建端点时再核实同一宿主已映射文档。
+            builder.Finally(_ =>
+            {
+                if (!registration.DocumentMapped)
+                {
+                    throw new InvalidOperationException("Scalar 需要通过 MapZStackOpenApi 映射文档。");
+                }
+            });
+            return builder;
+        });
+    }
 
     private static IEndpointConventionBuilder MapReference(IEndpointRouteBuilder endpoints, OpenApiSettings settings)
     {
